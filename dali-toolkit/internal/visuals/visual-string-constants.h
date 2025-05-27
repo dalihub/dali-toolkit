@@ -69,6 +69,7 @@ extern const char* const VISUAL_FITTING_MODE;
 extern const char* const BORDERLINE_WIDTH;
 extern const char* const BORDERLINE_COLOR;
 extern const char* const BORDERLINE_OFFSET;
+extern const char* const BORDERLINE_TEXTURE_POLICY;
 
 // Corner radius
 extern const char* const CORNER_RADIUS;
