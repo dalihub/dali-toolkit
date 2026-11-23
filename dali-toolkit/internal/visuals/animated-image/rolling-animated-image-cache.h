@@ -58,19 +58,19 @@ public:
    * This will start loading textures immediately, according to the
    * batch and cache sizes.
    */
-  RollingAnimatedImageCache(TextureManager&                     textureManager,
-                            ImageDimensions                     size,
-                            Dali::SamplingMode::Type            samplingMode,
-                            AnimatedImageLoading&               animatedImageLoading,
-                            TextureManager::MaskingDataPointer& maskingData,
-                            ImageCache::FrameReadyObserver&     observer,
-                            uint16_t                            cacheSize,
-                            uint16_t                            batchSize,
-                            const Dali::WrapMode::Type&         wrapModeU,
-                            const Dali::WrapMode::Type&         wrapModeV,
-                            bool                                isSynchronousLoading,
-                            bool                                preMultiplyOnLoad,
-                            TextureManager::ReloadPolicy        reloadPolicy = TextureManager::ReloadPolicy::CACHED);
+  RollingAnimatedImageCache(TextureManager&                    textureManager,
+                            ImageDimensions                    size,
+                            Dali::SamplingMode::Type           samplingMode,
+                            AnimatedImageLoading&              animatedImageLoading,
+                            TextureManager::MaskingDataPointer maskingData,
+                            ImageCache::FrameReadyObserver&    observer,
+                            uint16_t                           cacheSize,
+                            uint16_t                           batchSize,
+                            const Dali::WrapMode::Type&        wrapModeU,
+                            const Dali::WrapMode::Type&        wrapModeV,
+                            bool                               isSynchronousLoading,
+                            bool                               preMultiplyOnLoad,
+                            TextureManager::ReloadPolicy       reloadPolicy = TextureManager::ReloadPolicy::CACHED);
 
   /**
    * @brief Destructor
@@ -172,6 +172,47 @@ private:
    */
   void PopFrontCache();
 
+  /**
+   * @brief Get the texture id of the given frame index
+   *
+   * @param[in] frameIndex index of the frame.
+   * @return reference to the texture id.
+   */
+  TextureManager::TextureId& GetTextureIdReference(uint32_t frameIndex)
+  {
+    if(frameIndex == 0u)
+    {
+      return mFirstFrameTextureId;
+    }
+    else
+    {
+      DALI_ASSERT_DEBUG(static_cast<std::size_t>(frameIndex) <= mTextureIds.size() && "Frame index is out of range");
+      return mTextureIds[frameIndex - 1u];
+    }
+  }
+
+  /**
+   * @brief Get the texture id of the given frame index
+   *
+   * @param[in] frameIndex index of the frame.
+   * @return texture id.
+   */
+  const TextureManager::TextureId GetTextureIdFromFrameIndex(uint32_t frameIndex) const
+  {
+    if(frameIndex == 0u)
+    {
+      return mFirstFrameTextureId;
+    }
+    else if(DALI_LIKELY(static_cast<std::size_t>(frameIndex) <= mTextureIds.size()))
+    {
+      return mTextureIds[frameIndex - 1u];
+    }
+    else
+    {
+      return TextureManager::INVALID_TEXTURE_ID;
+    }
+  }
+
 protected:
   /**
    * @copydoc ImageCache::LoadResultObserver::OnLoadResult()
@@ -188,7 +229,9 @@ private:
     uint32_t                             mFrameNumber = 0u;
     bool                                 mReady       = false;
   };
-  std::vector<TextureManager::TextureId> mTextureIds;
+
+  TextureManager::TextureId              mFirstFrameTextureId;
+  std::vector<TextureManager::TextureId> mTextureIds; ///< Texture Ids for each frame of the animated image except the first frame, which is stored in mFirstFrameTextureId
 
   VisualUrl                    mImageUrl;
   Dali::AnimatedImageLoading   mAnimatedImageLoading;
@@ -197,10 +240,11 @@ private:
   std::vector<int32_t>         mIntervals;
   std::vector<uint32_t>        mLoadWaitingQueue;
   CircularQueue<ImageFrame>    mQueue;
+  TextureManager::ReloadPolicy mReloadPolicy;
   Dali::WrapMode::Type         mWrapModeU : 3;
   Dali::WrapMode::Type         mWrapModeV : 3;
+  bool                         mBatchCancelled : 1;
   bool                         mIsSynchronousLoading;
-  TextureManager::ReloadPolicy mReloadPolicy;
 };
 
 } // namespace Internal

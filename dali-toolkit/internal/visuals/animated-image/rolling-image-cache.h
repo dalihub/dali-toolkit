@@ -21,6 +21,7 @@
 #include <dali-toolkit/internal/texture-manager/texture-manager-impl.h>
 #include <dali-toolkit/internal/visuals/animated-image/image-cache.h>
 #include <dali/devel-api/common/circular-queue.h>
+#include <memory>
 
 namespace DALI_NAMESPACE
 {
@@ -47,20 +48,22 @@ public:
    * @param[in] batchSize         The size of a batch to load
    * @param[in] interval          Time interval between each frame
    * @param[in] preMultiplyOnLoad The flag if image's color should be multiplied by it's alpha
+   * @param[in] reloadPolicy      Whether the first time of each frame load should reuse cache or force reload.
    *
    * This will start loading textures immediately, according to the
    * batch and cache sizes.
    */
-  RollingImageCache(TextureManager&                     textureManager,
-                    ImageDimensions                     size,
-                    Dali::SamplingMode::Type            samplingMode,
-                    UrlList&                            urlList,
-                    TextureManager::MaskingDataPointer& maskingData,
-                    ImageCache::FrameReadyObserver&     observer,
-                    uint16_t                            cacheSize,
-                    uint16_t                            batchSize,
-                    uint32_t                            interval,
-                    bool                                preMultiplyOnLoad);
+  RollingImageCache(TextureManager&                    textureManager,
+                    ImageDimensions                    size,
+                    Dali::SamplingMode::Type           samplingMode,
+                    const ImageCache::UrlList&         urlList,
+                    TextureManager::MaskingDataPointer maskingData,
+                    ImageCache::FrameReadyObserver&    observer,
+                    uint16_t                           cacheSize,
+                    uint16_t                           batchSize,
+                    uint32_t                           interval,
+                    bool                               preMultiplyOnLoad,
+                    TextureManager::ReloadPolicy       reloadPolicy = TextureManager::ReloadPolicy::CACHED);
 
   /**
    * Destructor
@@ -148,8 +151,12 @@ private:
     bool                                 mReady    = false;
   };
 
-  std::vector<UrlStore>&    mImageUrls;
-  CircularQueue<ImageFrame> mQueue;
+  const ImageCache::UrlList&             mImageUrls;
+  std::vector<TextureManager::TextureId> mTextureIds;
+  CircularQueue<ImageFrame>              mQueue;
+  bool                                   mBatchCancelled : 1;
+
+  std::unique_ptr<std::vector<TextureManager::ReloadPolicy>> mReloadPolicies; // allocate only if mReloadPolicy is not CACHED
 };
 
 } // namespace Internal

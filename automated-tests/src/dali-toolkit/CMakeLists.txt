@@ -77,6 +77,7 @@ SET(TC_SOURCES
   utc-Dali-Toolkit.cpp
   utc-Dali-ToolkitPreInitialize.cpp
   utc-Dali-Visual.cpp
+  utc-Dali-VisualCacheHitDetach.cpp
   utc-Dali-VisualFactory.cpp
   utc-Dali-MediaView.cpp
   utc-Dali-VideoView.cpp
