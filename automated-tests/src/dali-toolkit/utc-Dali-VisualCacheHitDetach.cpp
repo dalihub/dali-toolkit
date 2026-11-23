@@ -27,9 +27,6 @@
 using namespace Dali;
 using namespace Dali::Toolkit;
 
-// TODO : Remove this define somedays.
-#define IGNORE_VISUAL_CACHE_HIT_DETACH
-
 void dali_visual_cache_hit_detach_startup(void)
 {
   test_return_value = TET_UNDEF;
@@ -139,10 +136,6 @@ int InitialTriggerCount(VisualKind kind, MaskKind mask)
 
 int TestVisualCacheHitDetach(VisualKind kind, MaskKind mask, bool detachInCallback)
 {
-#ifdef IGNORE_VISUAL_CACHE_HIT_DETACH
-  tet_infoline("TestVisualCacheHitDetach: TODO : This test requred to be fixed, but so big changes are required, so ignore for now");
-  DALI_TEST_CHECK(true);
-#else
   ToolkitTestApplication application;
   ConnectionTracker      tracker;
   VisualFactory          factory = VisualFactory::Get();
@@ -177,12 +170,19 @@ int TestVisualCacheHitDetach(VisualKind kind, MaskKind mask, bool detachInCallba
   second.ResourceReadySignal().Connect(&tracker, [&](Control)
   {
     ++secondReadyCount;
+    tet_printf("ResourceReady for second [%u]\n", secondReadyCount);
     if(secondReadyCount == 1u)
     {
       callbackInline = attachingSecond;
       secondWasReady = second.GetVisualResourceStatus(DummyControl::Property::TEST_VISUAL) == Visual::ResourceStatus::READY;
       if(detachInCallback)
       {
+        tet_printf("Unparent start in callback\n");
+        second.Unparent();
+        tet_printf("Unparent end in callback\n");
+
+        // Add and unparent again, for line coverage
+        application.GetScene().Add(second);
         second.Unparent();
       }
     }
@@ -203,12 +203,16 @@ int TestVisualCacheHitDetach(VisualKind kind, MaskKind mask, bool detachInCallba
   DALI_TEST_CHECK(secondWasReady);
   if(!detachInCallback)
   {
+    tet_printf("Unparent start in natural\n");
     second.Unparent();
+    tet_printf("Unparent end in natural\n");
   }
   DALI_TEST_CHECK(!second.GetProperty<bool>(Actor::Property::CONNECTED_TO_SCENE));
   tet_printf("Cache-hit ResourceReady inline: %s\n", callbackInline ? "yes" : "no");
 
+  tet_printf("Unparent start for first\n");
   first.Unparent();
+  tet_printf("Unparent end for first\n");
   application.RunIdles();
   application.SendNotification();
   application.Render();
@@ -221,6 +225,7 @@ int TestVisualCacheHitDetach(VisualKind kind, MaskKind mask, bool detachInCallba
   probe.ResourceReadySignal().Connect(&tracker, [&](Control)
   {
     ++probeReadyCount;
+    tet_printf("ResourceReady for probe [%u]\n", probeReadyCount);
   });
   application.GetScene().Add(probe);
 
@@ -236,7 +241,6 @@ int TestVisualCacheHitDetach(VisualKind kind, MaskKind mask, bool detachInCallba
   }
   DALI_TEST_EQUALS(probeReadyCount, 1u, TEST_LOCATION);
   DALI_TEST_EQUALS(probe.GetVisualResourceStatus(DummyControl::Property::TEST_VISUAL), Visual::ResourceStatus::READY, TEST_LOCATION);
-#endif
   END_TEST;
 }
 
@@ -282,14 +286,17 @@ int TestVisualCacheHitDestroyControl(VisualKind kind, MaskKind mask, bool destro
   second.ResourceReadySignal().Connect(&tracker, [&](Control control)
   {
     ++secondReadyCount;
+    tet_printf("ResourceReady for second [%u]\n", secondReadyCount);
     if(secondReadyCount == 1u)
     {
       callbackInline = attachingSecond;
       secondWasReady = control.GetVisualResourceStatus(DummyControl::Property::TEST_VISUAL) == Visual::ResourceStatus::READY;
       if(destroyInCallback)
       {
+        tet_printf("Destroy start in callback\n");
         application.GetScene().Remove(control);
         second.Reset();
+        tet_printf("Destroy end in callback\n");
       }
     }
   });
@@ -301,8 +308,10 @@ int TestVisualCacheHitDestroyControl(VisualKind kind, MaskKind mask, bool destro
   DALI_TEST_CHECK(secondWasReady);
   if(!destroyInCallback)
   {
+    tet_printf("Destroy start in natural\n");
     application.GetScene().Remove(second);
     second.Reset();
+    tet_printf("Destroy end in natural\n");
   }
   DALI_TEST_CHECK(!second);
   DALI_TEST_CHECK(!secondWeak.GetHandle());
@@ -314,7 +323,9 @@ int TestVisualCacheHitDestroyControl(VisualKind kind, MaskKind mask, bool destro
   application.RunIdles();
   DALI_TEST_CHECK(!secondVisualWeak.GetBaseHandle());
 
+  tet_printf("Unparent start for first\n");
   first.Unparent();
+  tet_printf("Unparent end for first\n");
   application.RunIdles();
   application.SendNotification();
   application.Render();
@@ -327,8 +338,11 @@ int TestVisualCacheHitDestroyControl(VisualKind kind, MaskKind mask, bool destro
   probe.ResourceReadySignal().Connect(&tracker, [&](Control)
   {
     ++probeReadyCount;
+    tet_printf("ResourceReady for probe [%u]\n", probeReadyCount);
   });
+  tet_printf("Add start for probe\n");
   application.GetScene().Add(probe);
+  tet_printf("Add end for probe\n");
   DALI_TEST_EQUALS(probeReadyCount, 0u, TEST_LOCATION);
   application.SendNotification();
   application.Render();
