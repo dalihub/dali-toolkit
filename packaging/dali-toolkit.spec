@@ -30,7 +30,7 @@
 Name:       dali3-toolkit
 Summary:    Dali 3D engine Toolkit
 Version:    3.0.1
-Release:    1
+Release:    26112518
 Group:      System/Libraries
 License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
 URL:        https://review.tizen.org/git/?p=platform/core/uifw/dali-toolkit.git;a=summary
