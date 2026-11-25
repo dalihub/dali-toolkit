@@ -191,9 +191,7 @@ TextureSet TextureManager::LoadAnimatedImageTexture(
     else
     {
       Texture maskTexture;
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
-      bool maskApplied = false;
-#endif
+      bool    maskApplied = false;
       if(alphaMaskId != INVALID_TEXTURE_ID)
       {
         TextureCacheIndex maskCacheIndex = mTextureCacheManager.GetCacheIndexFromId(alphaMaskId);
@@ -206,6 +204,10 @@ TextureSet TextureManager::LoadAnimatedImageTexture(
             if(maskTextureInfo.textures.size() > TEXTURE_INDEX)
             {
               maskTexture = maskTextureInfo.textures[TEXTURE_INDEX];
+              if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
+              {
+                Dali::Integration::TextureUploadWithContent(maskTexture, PixelData(), ToDaliString(maskTextureInfo.url.GetUrl()), Dali::Integration::TextureContextTypeHint::MASKING_IMAGE, true);
+              }
             }
             else
             {
@@ -217,23 +219,12 @@ TextureSet TextureManager::LoadAnimatedImageTexture(
             PixelBuffer maskPixelBuffer = maskTextureInfo.pixelBuffer;
             if(maskPixelBuffer)
             {
-              if(!maskInfo->mPreappliedMasking)
+              DALI_ASSERT_DEBUG(maskInfo->mPreappliedMasking && "KEEP_PIXEL_BUFFER is only used for preapplied masking");
+              DALI_ASSERT_DEBUG(pixelBuffers.size() == 1u && "Always has a single pixel buffer");
+              DevelPixelBufferOperations::ApplyMask(pixelBuffers[0], maskPixelBuffer, maskInfo->mContentScaleFactor, maskInfo->mCropToMask);
+              if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
               {
-                PixelData maskPixelData = PixelBuffer::Convert(maskPixelBuffer); // takes ownership of buffer
-                maskTexture             = Texture::New(Dali::TextureType::TEXTURE_2D, maskPixelData.GetPixelFormat(), maskPixelData.GetWidth(), maskPixelData.GetHeight());
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
-                Dali::Integration::TextureUploadWithContent(maskTexture, maskPixelData, ToDaliString(maskTextureInfo.url.GetUrl()), Dali::Integration::TextureContextTypeHint::MASKING_IMAGE);
-#else
-                maskTexture.Upload(maskPixelData);
-#endif
-              }
-              else
-              {
-                DALI_ASSERT_DEBUG(pixelBuffers.size() == 1u && "Always has a single pixel buffer");
-                DevelPixelBufferOperations::ApplyMask(pixelBuffers[0], maskPixelBuffer, maskInfo->mContentScaleFactor, maskInfo->mCropToMask);
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
                 maskApplied = true;
-#endif
               }
             }
             else
@@ -257,16 +248,19 @@ TextureSet TextureManager::LoadAnimatedImageTexture(
       {
         PixelData pixelData = PixelBuffer::Convert(pixelBuffers[i]); // takes ownership of buffer
         Texture   texture   = Texture::New(Dali::TextureType::TEXTURE_2D, pixelData.GetPixelFormat(), pixelData.GetWidth(), pixelData.GetHeight());
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
-        std::string stdUrl = url.GetUrl();
-        if(pixelBuffers.size() >= 3)
+        if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
         {
-          stdUrl += std::string("(") + ("YUVA"[i]) + ")";
+          std::string stdUrl = url.GetUrl();
+          if(pixelBuffers.size() >= 3)
+          {
+            stdUrl += std::string("(") + ("YUVA"[i]) + ")";
+          }
+          Dali::Integration::TextureUploadWithContent(texture, pixelData, ToDaliString(std::move(stdUrl)), maskApplied ? Dali::Integration::TextureContextTypeHint::CPU_MASKED_IMAGE : Dali::Integration::TextureContextTypeHint::STANDARD_IMAGE);
         }
-        Dali::Integration::TextureUploadWithContent(texture, pixelData, ToDaliString(std::move(stdUrl)), maskApplied ? Dali::Integration::TextureContextTypeHint::CPU_MASKED_IMAGE : Dali::Integration::TextureContextTypeHint::STANDARD_IMAGE);
-#else
-        texture.Upload(pixelData);
-#endif
+        else
+        {
+          texture.Upload(pixelData);
+        }
         textureSet.SetTexture(i, texture);
       }
     }
@@ -531,6 +525,24 @@ TextureManager::TextureId TextureManager::RequestLoadInternal(
   {
     DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "TextureManager::RequestLoad( url=%s size=%hux%hu observer=%p ) ForcedReload cacheIndex:%d, textureId=%d, maskTextureId=%d, prevTextureId=%d\n", url.GetUrl().c_str(), desiredSize.GetWidth(), desiredSize.GetHeight(), observer, cacheIndex.GetIndex(), textureId, maskTextureId, previousTextureId);
     textureInfo.loadState = TextureManager::LoadState::NOT_STARTED;
+    if(!synchronousLoading && mLoadingQueueTextureId == textureId && observer)
+    {
+      // A forced reload replaces this observer's pending completion. Other
+      // observers must still receive the texture that has just finished loading.
+      for(auto iterator = textureInfo.observerList.Begin(); iterator != textureInfo.observerList.End();)
+      {
+        if(*iterator == observer)
+        {
+          iterator = textureInfo.observerList.Erase(iterator);
+          DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "  Disconnect DestructionSignal to observer:%p\n", observer);
+          observer->DestructionSignal().Disconnect(this, &TextureManager::ObserverDestroyed);
+        }
+        else
+        {
+          ++iterator;
+        }
+      }
+    }
   }
 
   if(!synchronousLoading)
@@ -861,6 +873,18 @@ void TextureManager::LoadOrQueueTexture(TextureManager::TextureInfo& textureInfo
 
 void TextureManager::QueueLoadTexture(const TextureManager::TextureInfo& textureInfo, TextureUploadObserver* observer)
 {
+  if(observer)
+  {
+    for(const auto& element : mLoadQueue)
+    {
+      if(element.mTextureId == textureInfo.textureId && element.mObserver == observer)
+      {
+        DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "Skipping observer queue (already exists) (textureId:%d, observer:%p)\n", textureInfo.textureId, observer);
+        return;
+      }
+    }
+  }
+
   DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "Add observer to observer queue (textureId:%d, observer:%p)\n", textureInfo.textureId, observer);
 
   const auto& textureId = textureInfo.textureId;
@@ -1237,16 +1261,19 @@ void TextureManager::UploadTextures(std::vector<PixelBuffer>& pixelBuffers, Text
     {
       Texture   texture   = Texture::New(Dali::TextureType::TEXTURE_2D, pixelBuffer.GetPixelFormat(), pixelBuffer.GetWidth(), pixelBuffer.GetHeight());
       PixelData pixelData = PixelBuffer::Convert(pixelBuffer);
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
-      std::string stdUrl = textureInfo.url.GetUrl();
-      if(pixelBuffers.size() >= 3)
+      if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
       {
-        stdUrl += std::string("(") + ("YUVA"[textureInfo.textures.size()]) + ")";
+        std::string stdUrl = textureInfo.url.GetUrl();
+        if(pixelBuffers.size() >= 3)
+        {
+          stdUrl += std::string("(") + ("YUVA"[textureInfo.textures.size()]) + ")";
+        }
+        Dali::Integration::TextureUploadWithContent(texture, pixelData, ToDaliString(std::move(stdUrl)), (textureInfo.loadState == TextureManager::LoadState::MASK_APPLIED) ? Dali::Integration::TextureContextTypeHint::CPU_MASKED_IMAGE : Dali::Integration::TextureContextTypeHint::STANDARD_IMAGE);
       }
-      Dali::Integration::TextureUploadWithContent(texture, pixelData, ToDaliString(std::move(stdUrl)), (textureInfo.loadState == TextureManager::LoadState::MASK_APPLIED) ? Dali::Integration::TextureContextTypeHint::CPU_MASKED_IMAGE : Dali::Integration::TextureContextTypeHint::STANDARD_IMAGE);
-#else
-      texture.Upload(pixelData);
-#endif
+      else
+      {
+        texture.Upload(pixelData);
+      }
       textureInfo.textures.push_back(texture);
     }
   }

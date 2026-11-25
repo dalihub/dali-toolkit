@@ -188,7 +188,7 @@ Property::Map TextVisual::ConvertStringKeysToIndexKeys(const Property::Map& prop
 
     Property::Index indexKey = keyValue.first.indexKey;
 
-    if(keyValue.first.type == Property::Key::STRING)
+    if(keyValue.first.type == Property::Key::Type::STRING)
     {
       indexKey = StringKeyToIndexKey(ToStdString(keyValue.first.stringKey));
     }
@@ -320,7 +320,7 @@ void TextVisual::DoSetProperties(const Property::Map& propertyMap)
 
     Property::Index indexKey = keyValue.first.indexKey;
 
-    if(keyValue.first.type == Property::Key::STRING)
+    if(keyValue.first.type == Property::Key::Type::STRING)
     {
       indexKey = StringKeyToIndexKey(ToStdString(keyValue.first.stringKey));
     }
@@ -703,15 +703,18 @@ void TextVisual::AddTexture(TextureSet& textureSet, PixelData& data, Sampler& sa
                                  data.GetPixelFormat(),
                                  data.GetWidth(),
                                  data.GetHeight());
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
+  if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
   {
-    std::string text;
-    mController->GetText(text);
-    Dali::Integration::TextureUploadWithContent(texture, data, ToDaliString(std::move(text)), Dali::Integration::TextureContextTypeHint::TEXT_SIMPLE_LABEL);
+    {
+      std::string text;
+      mController->GetText(text);
+      Dali::Integration::TextureUploadWithContent(texture, data, ToDaliString(std::move(text)), Dali::Integration::TextureContextTypeHint::TEXT_SIMPLE_LABEL);
+    }
   }
-#else
-  texture.Upload(data);
-#endif
+  else
+  {
+    texture.Upload(data);
+  }
 
   textureSet.SetTexture(textureSetIndex, texture);
   textureSet.SetSampler(textureSetIndex, sampler);
@@ -723,6 +726,13 @@ void TextVisual::AddTilingTexture(TextureSet& textureSet, TilingInfo& tilingInfo
                                  data.GetPixelFormat(),
                                  tilingInfo.width,
                                  tilingInfo.height);
+  if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
+  {
+    std::string text;
+    mController->GetText(text);
+    text += " : (" + std::to_string(tilingInfo.offsetHeight) + ")";
+    Dali::Integration::TextureUploadWithContent(texture, PixelData(), ToDaliString(std::move(text)), Dali::Integration::TextureContextTypeHint::TEXT_SIMPLE_LABEL, true);
+  }
   DevelTexture::UploadSubPixelData(texture, data, 0u, tilingInfo.offsetHeight, tilingInfo.width, tilingInfo.height);
 
   textureSet.SetTexture(textureSetIndex, texture);
