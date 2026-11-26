@@ -777,7 +777,8 @@ void ImageVisual::LoadTexture(TextureSet& textures, const Dali::ImageDimensions&
       mLoadState = TextureManager::LoadState::LOAD_FINISHED;
     }
 
-    EnablePreMultipliedAlpha(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
+    // Blend the way the textures hold their pixels, which can differ from what was requested.
+    EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textures));
     if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
     {
       Sampler sampler = Sampler::New();
@@ -1242,8 +1243,6 @@ void ImageVisual::LoadComplete(bool loadingSuccess, TextureInformation textureIn
 
   if(mImpl->mRenderer)
   {
-    EnablePreMultipliedAlpha(textureInformation.preMultiplied);
-
     Actor actor = mPlacementActor.GetHandle();
     if(!loadingSuccess)
     {
@@ -1252,6 +1251,9 @@ void ImageVisual::LoadComplete(bool loadingSuccess, TextureInformation textureIn
     }
     else
     {
+      // Blend the way the textures hold their pixels, which can differ from what was requested.
+      EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
+
       if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
       {
         Sampler sampler = Sampler::New();

@@ -40,7 +40,7 @@ namespace TextureManager
  * @note this method does not check for duplicates,
  *       if same Texture is added multiple times, a different URL is returned each time
  * @param[in] texture the Texture to add
- * @param[in] preMultiplied Whether this external texture preMultiplied or not. Default as false.
+ * @param[in] preMultiplied True to declare the texture as pre-multiplied. False leaves what the texture itself declares.
  * @return the Url string representing this texture
  */
 DALI_TOOLKIT_API String AddTexture(Texture& texture, bool preMultiplied = false);
@@ -51,7 +51,7 @@ DALI_TOOLKIT_API String AddTexture(Texture& texture, bool preMultiplied = false)
  * @note this method does not check for duplicates,
  *       if same TextureSet is added multiple times, a different URL is returned each time
  * @param[in] textureSet the TextureSet to add
- * @param[in] preMultiplied Whether this external texture preMultiplied or not. Default as false.
+ * @param[in] preMultiplied True to declare the first texture as pre-multiplied. False leaves what the texture itself declares.
  * @return the Url string representing this texture
  */
 DALI_TOOLKIT_API String AddTexture(TextureSet& textureSet, bool preMultiplied = false);

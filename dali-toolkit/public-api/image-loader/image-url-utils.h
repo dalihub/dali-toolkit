@@ -66,7 +66,7 @@ DALI_TOOLKIT_API Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuff
  * This Url can be used in visuals to render the pixel data.
  * @note This method does not check for duplicates, If same pixel data is entered multiple times, a different URL is returned each time.
  * @param[in] pixelData the pixel data to converted to Url
- * @param[in] preMultiplied Whether this pixel data preMultiplied or not. Default as false.
+ * @param[in] preMultiplied True to declare the pixel data as pre-multiplied. False leaves what the pixel data itself declares.
  * @return the ImageUrl representing this pixel data
  */
 DALI_TOOLKIT_API Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, bool preMultiplied = false);
@@ -76,7 +76,7 @@ DALI_TOOLKIT_API Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, 
  * This Url can be used in visuals to render the native image interface.
  * @note This method does not check for duplicates, If same native image interface is entered multiple times, a different URL is returned each time.
  * @param[in] nativeImageInterface the native image interface to converted to Url
- * @param[in] preMultiplied Whether this native image interface preMultiplied or not. Default as false.
+ * @param[in] preMultiplied True to declare the native image as pre-multiplied. False leaves what the native image itself declares.
  * @return the ImageUrl representing this native image interface
  */
 DALI_TOOLKIT_API Dali::Toolkit::ImageUrl GenerateUrl(Dali::NativeImageInterfacePtr nativeImageInterface, bool preMultiplied = false);

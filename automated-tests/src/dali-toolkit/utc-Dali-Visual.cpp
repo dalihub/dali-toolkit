@@ -2396,6 +2396,45 @@ int UtcDaliGradientVisualTextureFormat(void)
   END_TEST;
 }
 
+int UtcDaliNPatchVisualKeepsPreMultipliedAfterBorderCrop(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("An n-patch whose border lines are cropped away keeps the pre-multiplied alpha of its pixels");
+
+  VisualFactory factory = VisualFactory::Get();
+
+  // The stretch regions are read from the border lines of the image, which are then cropped away.
+  Property::Map properties;
+  properties[Visual::Property::TYPE]                     = Visual::N_PATCH;
+  properties[ImageVisual::Property::URL]                 = TEST_NPATCH_FILE_NAME;
+  properties[ImageVisual::Property::SYNCHRONOUS_LOADING] = true;
+
+  Visual::Base visual = factory.CreateVisual(properties);
+  DALI_TEST_CHECK(visual);
+
+  DummyControl        dummy     = DummyControl::New(true);
+  Impl::DummyControl& dummyImpl = static_cast<Impl::DummyControl&>(dummy.GetImplementation());
+  dummyImpl.RegisterVisual(DummyControl::Property::TEST_VISUAL, visual);
+  dummy.SetProperty(Actor::Property::SIZE, Vector2(200.f, 200.f));
+  application.GetScene().Add(dummy);
+
+  application.SendNotification();
+  application.Render();
+
+  DALI_TEST_EQUALS(dummy.GetRendererCount(), 1u, TEST_LOCATION);
+  Renderer renderer = dummy.GetRendererAt(0u);
+
+  // The uploaded image is the cropped one: the 25x29 file without its one pixel border.
+  Texture texture = renderer.GetTextures().GetTexture(0u);
+  DALI_TEST_EQUALS(texture.GetWidth(), 23u, TEST_LOCATION);
+  DALI_TEST_EQUALS(texture.GetHeight(), 27u, TEST_LOCATION);
+
+  DALI_TEST_CHECK(texture.IsAlphaPreMultiplied());
+  DALI_TEST_EQUALS(renderer.GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), true, TEST_LOCATION);
+
+  END_TEST;
+}
+
 int UtcDaliVisualRendererRemovalAndReAddition(void)
 {
   ToolkitTestApplication application;

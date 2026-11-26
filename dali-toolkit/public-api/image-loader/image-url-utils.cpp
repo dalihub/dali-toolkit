@@ -54,7 +54,7 @@ Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuffer, uint8_t index
 Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, bool preMultiplied)
 {
   Texture                 texture  = Texture::New(TextureType::TEXTURE_2D, pixelData.GetPixelFormat(), pixelData.GetWidth(), pixelData.GetHeight());
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, preMultiplied);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
   {
     Dali::Integration::TextureUploadWithContent(texture, pixelData, imageUrl.GetUrl(), Dali::Integration::TextureContextTypeHint::EXTERNAL_IMAGE);
@@ -62,6 +62,12 @@ Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, bool preMultiplie
   else
   {
     texture.Upload(pixelData);
+  }
+
+  if(preMultiplied)
+  {
+    // The upload records what the pixel data declares, so a declaration made here has to follow it.
+    Dali::Integration::SetTextureAlphaPreMultiplied(texture, true);
   }
   return imageUrl;
 }

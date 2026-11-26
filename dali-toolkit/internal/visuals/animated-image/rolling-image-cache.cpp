@@ -253,7 +253,7 @@ void RollingImageCache::OnLoadResult(LoadRequestObserver& requestObserver, uint3
 
     if(!frontFrameReady && IsFrontReady())
     {
-      mObserver.FrameReady(textureInformation.textureSet, mInterval, textureInformation.preMultiplied);
+      mObserver.FrameReady(textureInformation.textureSet, mInterval, TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
     }
   }
   else
