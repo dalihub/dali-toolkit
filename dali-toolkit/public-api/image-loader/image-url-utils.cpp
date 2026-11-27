@@ -38,16 +38,14 @@ Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuffer, Pixel::Format
 {
   Texture texture = Texture::New(Dali::TextureType::TEXTURE_2D, pixelFormat, width, height);
   frameBuffer.AttachColorTexture(texture, 0u, 0u);
-  // TODO : Need to check frameBuffer result use preMultiplied color or not. By default, we use premultiplied
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, true);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   return imageUrl;
 }
 
 Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuffer, uint8_t index)
 {
-  Texture texture = Dali::DevelFrameBuffer::GetColorTexture(frameBuffer, index);
-  // TODO : Need to check frameBuffer result use preMultiplied color or not. By default, we use premultiplied
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, true);
+  Texture                 texture  = Dali::DevelFrameBuffer::GetColorTexture(frameBuffer, index);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   return imageUrl;
 }
 
