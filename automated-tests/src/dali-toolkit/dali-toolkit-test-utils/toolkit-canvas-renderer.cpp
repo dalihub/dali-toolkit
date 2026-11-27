@@ -15,6 +15,7 @@
  *
  */
 
+#include <dali/integration-api/texture-integ.h>
 #include <dali/public-api/adaptor-framework/canvas-renderer/canvas-renderer-drawable.h>
 #include <dali/public-api/adaptor-framework/canvas-renderer/canvas-renderer.h>
 #include <dali/public-api/object/base-object.h>
@@ -48,6 +49,8 @@ public:
     mSize(size),
     mViewBox(size)
   {
+    // The real renderer rasterizes pre-multiplied colors and declares it on its texture.
+    Dali::Integration::SetTextureAlphaPreMultiplied(mTexture, true);
   }
 
   ~CanvasRenderer()

@@ -318,7 +318,7 @@ void CanvasView::ApplyRasterizedImage(CanvasRendererRasterizingTaskPtr task)
       {
         mTexture = rasterizedTexture;
 
-        Toolkit::ImageUrl     imageUrl = Toolkit::ImageUrl::New(rasterizedTexture, true);
+        Toolkit::ImageUrl     imageUrl = Toolkit::ImageUrl::New(rasterizedTexture);
         Toolkit::Visual::Base visual   = Toolkit::VisualFactory::Get().CreateVisual(imageUrl.GetUrl(), ImageDimensions());
         if(visual)
         {
