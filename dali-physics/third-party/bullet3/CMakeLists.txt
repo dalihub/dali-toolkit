@@ -118,6 +118,14 @@ else()
     set_property(TARGET bullet3 APPEND_STRING PROPERTY LINK_FLAGS " -Wno-odr")
 endif()
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GIMPACT defines GIM_CONTACT differently across translation units.
+    # Suppress the separate type mismatch diagnostic during LTO linking too.
+    target_compile_options(bullet3 PRIVATE -Wno-lto-type-mismatch)
+    set_property(TARGET bullet3 APPEND_STRING PROPERTY LINK_FLAGS
+        " -Wno-lto-type-mismatch")
+endif()
+
 target_compile_options(bullet3 PRIVATE -fvisibility=default)
 
 target_link_libraries(bullet3 ${COVERAGE})
