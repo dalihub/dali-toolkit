@@ -33,6 +33,7 @@
 #include <dali-toolkit/public-api/image-loader/image-url.h>
 
 #include <dali/integration-api/string-utils.h>
+#include <dali/integration-api/texture-integ.h>
 #include <dali/public-api/images/pixel-buffer.h>
 
 #include <test-encoded-image-buffer.h>
@@ -1408,6 +1409,76 @@ int UtcTextureManagerSynchronousLoadingFail(void)
   DALI_TEST_EQUALS(loadingStatus, false, TEST_LOCATION);
   DALI_TEST_CHECK(!textureSet);                                     // texture loading fail.
   DALI_TEST_CHECK(textureId == TextureManager::INVALID_TEXTURE_ID); // invalid texture id is returned.
+
+  END_TEST;
+}
+
+int UtcTextureManagerSynchronousExternalTextureWithoutImage(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A synchronous request for an external texture set that holds no image fails, and its url is not loaded as a file");
+
+  TextureManager textureManager; // Create new texture manager
+
+  TextureSet        emptySet = TextureSet::New();
+  const std::string url      = textureManager.AddExternalTexture(emptySet);
+
+  TextureManager::MaskingDataPointer maskInfo = nullptr;
+  auto                               textureId(TextureManager::INVALID_TEXTURE_ID);
+  bool                               loadingStatus(true);
+  auto                               preMultiply = TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD;
+
+  TestObserver observer;
+  TextureSet   textureSet = textureManager.LoadTexture(
+    url,
+    ImageDimensions(),
+    SamplingMode::BOX_THEN_LINEAR,
+    maskInfo,
+    true, // synchronous loading.
+    textureId,
+    loadingStatus,
+    &observer,
+    true,
+    TextureManager::ReloadPolicy::CACHED,
+    preMultiply);
+
+  DALI_TEST_EQUALS(loadingStatus, false, TEST_LOCATION);
+  DALI_TEST_CHECK(!textureSet);
+
+  // A file that fails to load synchronously gives back an invalid id. The external texture keeps its cache entry.
+  DALI_TEST_CHECK(textureId != TextureManager::INVALID_TEXTURE_ID);
+
+  textureManager.RequestRemove(textureId, &observer);
+  application.SendNotification();
+  DALI_TEST_CHECK(textureManager.RemoveExternalTexture(url) == emptySet);
+
+  END_TEST;
+}
+
+int UtcTextureManagerIsAlphaPreMultiplied(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A texture set reports what its first texture declares");
+
+  auto createTextureSet = [](bool preMultiplied)
+  {
+    Texture texture = Texture::New(TextureType::TEXTURE_2D, Pixel::RGBA8888, 4u, 4u);
+    Dali::Integration::SetTextureAlphaPreMultiplied(texture, preMultiplied);
+    TextureSet textureSet = TextureSet::New();
+    textureSet.SetTexture(0u, texture);
+    return textureSet;
+  };
+
+  DALI_TEST_CHECK(TextureManager::IsAlphaPreMultiplied(createTextureSet(true)));
+  DALI_TEST_CHECK(!TextureManager::IsAlphaPreMultiplied(createTextureSet(false)));
+
+  tet_infoline("A texture set without a usable first texture is not pre-multiplied");
+  DALI_TEST_CHECK(!TextureManager::IsAlphaPreMultiplied(TextureSet()));
+  DALI_TEST_CHECK(!TextureManager::IsAlphaPreMultiplied(TextureSet::New()));
+  TextureSet emptyFirstSlot = TextureSet::New();
+  emptyFirstSlot.SetTexture(1u, createTextureSet(true).GetTexture(0u));
+  DALI_TEST_EQUALS(emptyFirstSlot.GetTextureCount(), static_cast<size_t>(2u), TEST_LOCATION);
+  DALI_TEST_CHECK(!TextureManager::IsAlphaPreMultiplied(emptyFirstSlot));
 
   END_TEST;
 }

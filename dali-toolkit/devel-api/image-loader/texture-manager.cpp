@@ -20,6 +20,7 @@
 // INTERNAL INCLUDES
 #include <dali-toolkit/internal/visuals/visual-factory-impl.h>
 #include <dali/integration-api/string-utils.h>
+#include <dali/integration-api/texture-integ.h>
 
 using Dali::Integration::ToDaliString;
 using Dali::Integration::ToStdString;
@@ -39,9 +40,19 @@ String AddTexture(Texture& texture, bool preMultiplied)
 
 String AddTexture(TextureSet& textureSet, bool preMultiplied)
 {
+  if(preMultiplied && textureSet && textureSet.GetTextureCount() > 0u)
+  {
+    // Visuals ask the image texture whether it is pre-multiplied, so the declaration is recorded on it.
+    Texture texture = textureSet.GetTexture(0u);
+    if(texture)
+    {
+      Dali::Integration::SetTextureAlphaPreMultiplied(texture, true);
+    }
+  }
+
   auto  visualFactory = Toolkit::VisualFactory::Get();
   auto& textureMgr    = GetImplementation(visualFactory).GetTextureManager();
-  return ToDaliString(textureMgr.AddExternalTexture(textureSet, preMultiplied));
+  return ToDaliString(textureMgr.AddExternalTexture(textureSet));
 }
 
 TextureSet RemoveTexture(const String& textureUrl)
