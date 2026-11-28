@@ -91,6 +91,9 @@ public:
      * @param[in] preMultiplied whether the texture is premultied alpha or not.
      */
     virtual void FrameReady(TextureSet textureSet, uint32_t interval, bool preMultiplied) = 0;
+
+  protected:
+    ~FrameReadyObserver() = default; // deliberately non-virtual these are transient objects and we don't want to pay for the vtable.
   };
 
   struct UrlStore

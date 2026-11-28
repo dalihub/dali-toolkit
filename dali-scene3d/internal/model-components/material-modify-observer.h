@@ -55,6 +55,9 @@ public:
    * @param[in] flag Flag which informations are changed.
    */
   virtual void OnMaterialModified(Dali::Scene3D::Material material, ModifyFlag flag) = 0;
+
+protected:
+  ~MaterialModifyObserver() = default; // deliberately non-virtual these are transient objects and we don't want to pay for the vtable.
 };
 
 } // namespace Internal

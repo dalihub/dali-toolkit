@@ -28,9 +28,19 @@ static void ShapeFreeWrap(cpSpace* space, cpShape* shape, void* unused)
   cpShapeFree(shape);
 }
 
+static void ShapeFreeCallback(cpSpace* space, void* key, void* data)
+{
+  ShapeFreeWrap(space, static_cast<cpShape*>(key), data);
+}
+
 static void PostShapeFree(cpShape* shape, cpSpace* space)
 {
-  cpSpaceAddPostStepCallback(space, (cpPostStepFunc)ShapeFreeWrap, shape, NULL);
+  cpSpaceAddPostStepCallback(space, ShapeFreeCallback, shape, NULL);
+}
+
+static void PostShapeFreeCallback(cpShape* shape, void* data)
+{
+  PostShapeFree(shape, static_cast<cpSpace*>(data));
 }
 
 static void ConstraintFreeWrap(cpSpace* space, cpConstraint* constraint, void* unused)
@@ -39,9 +49,19 @@ static void ConstraintFreeWrap(cpSpace* space, cpConstraint* constraint, void* u
   cpConstraintFree(constraint);
 }
 
+static void ConstraintFreeCallback(cpSpace* space, void* key, void* data)
+{
+  ConstraintFreeWrap(space, static_cast<cpConstraint*>(key), data);
+}
+
 static void PostConstraintFree(cpConstraint* constraint, cpSpace* space)
 {
-  cpSpaceAddPostStepCallback(space, (cpPostStepFunc)ConstraintFreeWrap, constraint, NULL);
+  cpSpaceAddPostStepCallback(space, ConstraintFreeCallback, constraint, NULL);
+}
+
+static void PostConstraintFreeCallback(cpConstraint* constraint, void* data)
+{
+  PostConstraintFree(constraint, static_cast<cpSpace*>(data));
 }
 
 static void BodyFreeWrap(cpSpace* space, cpBody* body, void* unused)
@@ -50,9 +70,19 @@ static void BodyFreeWrap(cpSpace* space, cpBody* body, void* unused)
   cpBodyFree(body);
 }
 
+static void BodyFreeCallback(cpSpace* space, void* key, void* data)
+{
+  BodyFreeWrap(space, static_cast<cpBody*>(key), data);
+}
+
 static void PostBodyFree(cpBody* body, cpSpace* space)
 {
-  cpSpaceAddPostStepCallback(space, (cpPostStepFunc)BodyFreeWrap, body, NULL);
+  cpSpaceAddPostStepCallback(space, BodyFreeCallback, body, NULL);
+}
+
+static void PostBodyFreeCallback(cpBody* body, void* data)
+{
+  PostBodyFree(body, static_cast<cpSpace*>(data));
 }
 } // namespace
 
@@ -84,9 +114,9 @@ ChipmunkPhysicsWorld::~ChipmunkPhysicsWorld()
   Lock();
   if(mSpace)
   {
-    cpSpaceEachShape(mSpace, (cpSpaceShapeIteratorFunc)PostShapeFree, mSpace);
-    cpSpaceEachConstraint(mSpace, (cpSpaceConstraintIteratorFunc)PostConstraintFree, mSpace);
-    cpSpaceEachBody(mSpace, (cpSpaceBodyIteratorFunc)PostBodyFree, mSpace);
+    cpSpaceEachShape(mSpace, PostShapeFreeCallback, mSpace);
+    cpSpaceEachConstraint(mSpace, PostConstraintFreeCallback, mSpace);
+    cpSpaceEachBody(mSpace, PostBodyFreeCallback, mSpace);
     cpSpaceFree(mSpace);
     mSpace = nullptr;
   }

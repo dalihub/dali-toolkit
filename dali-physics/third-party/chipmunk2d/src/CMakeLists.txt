@@ -126,6 +126,16 @@ if(BUILD_STATIC)
   endif(INSTALL_STATIC)
 endif(BUILD_STATIC)
 
+# Suppress warnings in bundled chipmunk sources when compiling with Clang.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  if(TARGET chipmunk)
+    target_compile_options(chipmunk PRIVATE -w)
+  endif()
+  if(TARGET chipmunk_static)
+    target_compile_options(chipmunk_static PRIVATE -w)
+  endif()
+endif()
+
 if(BUILD_SHARED OR INSTALL_STATIC)
   # FIXME: change to PUBLIC_HEADER to allow building frameworks
   install(FILES ${chipmunk_public_header} DESTINATION ${CHIPMUNK_INCLUDE_INSTALL_DIR})
