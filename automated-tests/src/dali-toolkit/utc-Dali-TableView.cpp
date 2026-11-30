@@ -23,6 +23,7 @@
 #include <dali/integration-api/string-utils.h>
 #include <stdlib.h>
 #include <iostream>
+#include <limits>
 #include <sstream>
 
 using namespace Dali;
@@ -1090,5 +1091,21 @@ int UtcDaliTableViewKeyboardFocusInNestedTableView(void)
   manager.MoveFocus(Control::KeyboardFocus::UP);
   DALI_TEST_CHECK(manager.GetCurrentFocusActor().GetProperty<Dali::String>(Dali::Actor::Property::NAME) == "0-1");
 
+  END_TEST;
+}
+
+int UtcDaliTableViewRejectsUnrepresentableCell(void)
+{
+  ToolkitTestApplication application;
+  TableView table = TableView::New(2, 2);
+  Actor child = Actor::New();
+  const auto lastIndex = std::numeric_limits<unsigned int>::max();
+
+  DALI_TEST_CHECK(!table.AddChild(child, TableView::CellPosition(1u, 0u, lastIndex, 1u)));
+  DALI_TEST_CHECK(!child.GetParent());
+  table.SetCellAlignment(TableView::CellPosition(0u, lastIndex), HorizontalAlignment::RIGHT, VerticalAlignment::BOTTOM);
+  DALI_TEST_EQUALS(table.GetRows(), 2u, TEST_LOCATION);
+  DALI_TEST_EQUALS(table.GetColumns(), 2u, TEST_LOCATION);
+  DALI_TEST_CHECK(table.AddChild(child, TableView::CellPosition(1u, 1u)));
   END_TEST;
 }
