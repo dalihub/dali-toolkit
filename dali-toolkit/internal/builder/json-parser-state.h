@@ -382,6 +382,7 @@ private:
    * @return true if successfully parsed
    */
   bool HandleCharacterBracesStart(const char* name, const char lastCharacter);
+  bool CheckContainerDepth();
 
   /**
    * @brief Called by HandleValueState to parse a '}' character.

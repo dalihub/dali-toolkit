@@ -334,10 +334,17 @@ Animation CreateAnimation(const TreeNode& child, const Replacement& constant, Da
       {
         DALI_ASSERT_ALWAYS(property && "Animation must specify a property name");
 
+        const auto value = IsChild(pKeyChild.second, "value");
+        if(!value)
+        {
+          DALI_SCRIPT_WARNING("Missing animation value for property '%s'\n", (*property).c_str());
+          continue;
+        }
+
         Property prop = Property(targetHandle, propIndex);
         try
         {
-          propValue = GetPropertyValue(prop.object.GetPropertyType(prop.propertyIndex), *IsChild(pKeyChild.second, "value"));
+          propValue = GetPropertyValue(prop.object.GetPropertyType(prop.propertyIndex), *value);
         }
         catch(...)
         {
