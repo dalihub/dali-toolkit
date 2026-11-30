@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <locale>
 #include <memory>
 #include <sstream>
@@ -94,8 +95,15 @@ void trim(std::string& s)
           s.end());
 }
 
-bool ParseHierarchy(std::istream& file, std::shared_ptr<Joint>& joint)
+bool ParseHierarchy(std::istream& file, std::shared_ptr<Joint>& joint, unsigned int depth = 0u)
 {
+  constexpr unsigned int maxJointDepth = 256u;
+  if(depth == maxJointDepth)
+  {
+    DALI_LOG_ERROR("BVH joint hierarchy is too deep.\n");
+    return false;
+  }
+
   std::string line;
   bool        braceExist = false;
   while(std::getline(file, line))
@@ -112,13 +120,17 @@ bool ParseHierarchy(std::istream& file, std::shared_ptr<Joint>& joint)
     }
     else if(token == TOKEN_CHANNELS.data())
     {
-      uint32_t channelCount = 0;
-      std::getline(stream, token, ' ');
-      channelCount = static_cast<uint32_t>(std::atoi(token.c_str()));
-      for(uint32_t i = 0; i < channelCount; ++i)
+      int64_t channelCount = 0;
+      if(!(stream >> channelCount) || channelCount < 0 || channelCount > std::numeric_limits<uint32_t>::max())
       {
-        std::getline(stream, token, ' ');
-        trim(token);
+        return false;
+      }
+      for(int64_t i = 0; i < channelCount; ++i)
+      {
+        if(!(stream >> token))
+        {
+          return false;
+        }
         if(token == TOKEN_XPOSITION.data())
         {
           joint->channels.push_back(Channel::XPOSITION);
@@ -152,7 +164,7 @@ bool ParseHierarchy(std::istream& file, std::shared_ptr<Joint>& joint)
       std::getline(stream, token, ' ');
       child->name = token;
 
-      if(DALI_UNLIKELY(!ParseHierarchy(file, child)))
+      if(DALI_UNLIKELY(!ParseHierarchy(file, child, depth + 1u)))
       {
         return false;
       }
@@ -242,7 +254,13 @@ bool ParseMotion(std::istream& file, std::shared_ptr<Joint>& hierarchy, uint32_t
     trim(token);
     if(token == TOKEN_FRAMES.data())
     {
-      stream >> frameCount;
+      int64_t declaredFrameCount = 0;
+      if(!(stream >> declaredFrameCount) || declaredFrameCount < 0 ||
+         declaredFrameCount > std::numeric_limits<uint32_t>::max())
+      {
+        return false;
+      }
+      frameCount       = static_cast<uint32_t>(declaredFrameCount);
       frameCountLoaded = true;
     }
     else if(token == TOKEN_FRAME_TIME.data())
@@ -260,6 +278,14 @@ bool ParseMotion(std::istream& file, std::shared_ptr<Joint>& hierarchy, uint32_t
   if(DALI_UNLIKELY(!frameTimeLoaded))
   {
     DALI_LOG_ERROR("Parsing error : Frame Time not exist!\n");
+    return false;
+  }
+
+  // Motion samples and generated keyframes both grow with joint count times frame count.
+  constexpr size_t maxJointSamples = 2u * 1024u * 1024u;
+  if(frameCount != 0u && jointList.size() > maxJointSamples / frameCount)
+  {
+    DALI_LOG_ERROR("BVH animation has too many joint samples.\n");
     return false;
   }
 
@@ -300,22 +326,26 @@ bool ParseMotion(std::istream& file, std::shared_ptr<Joint>& hierarchy, uint32_t
         }
         else if(joint->channels[i] == Channel::XROTATION)
         {
-          float radian;
+          float radian = 0.f;
           stream >> radian;
           rotation[0] = Quaternion(Radian(Degree(radian)), Vector3::XAXIS);
         }
         else if(joint->channels[i] == Channel::YROTATION)
         {
-          float radian;
+          float radian = 0.f;
           stream >> radian;
           rotation[1] = Quaternion(Radian(Degree(radian)), Vector3::YAXIS);
         }
         else if(joint->channels[i] == Channel::ZROTATION)
         {
-          float radian;
+          float radian = 0.f;
           stream >> radian;
           rotation[2] = Quaternion(Radian(Degree(radian)), Vector3::ZAXIS);
         }
+      }
+      if(!stream)
+      {
+        return false;
       }
       joint->translations.push_back(translation);
       joint->rotations.push_back(rotation[2] * rotation[0] * rotation[1]);

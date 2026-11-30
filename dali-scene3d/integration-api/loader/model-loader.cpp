@@ -25,6 +25,7 @@
 #include <dlfcn.h>
 #include <algorithm>
 #include <filesystem>
+#include <ios>
 #include <memory>
 
 // INTERNAL INCLUDES
@@ -106,7 +107,20 @@ bool ModelLoader::LoadModel(Dali::Scene3D::Loader::ResourceBundle::PathProvider&
 
   Dali::Scene3D::Loader::LoadSceneMetadata(metaDataUrl.c_str(), mLoadResult.mSceneMetadata);
   loadSucceeded = mImpl->LoadModel(mModelUrl, mLoadResult);
-  LoadResource(pathProvider, loadOnlyRawResource);
+  try
+  {
+    LoadResource(pathProvider, loadOnlyRawResource);
+  }
+  catch(const std::ios_base::failure& error)
+  {
+    GetResources().mRawResourcesLoading = false;
+    if(!loadOnlyRawResource)
+    {
+      GetResources().mResourcesGenerating = false;
+    }
+    DALI_LOG_ERROR("Failed to read resources for '%s': %s\n", mModelUrl.CStr(), error.what());
+    return false;
+  }
 
   return loadSucceeded;
 }

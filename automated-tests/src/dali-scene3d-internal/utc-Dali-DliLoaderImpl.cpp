@@ -26,6 +26,7 @@
 #include <dali-test-suite-utils.h>
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali/integration-api/string-utils.h>
+#include <filesystem>
 #include <string_view>
 
 using namespace Dali;
@@ -245,6 +246,29 @@ int UtcDaliDliLoaderLoadSceneExercise(void)
   DALI_TEST_EQUAL(root.GetChildAt(0).GetProperty(Actor::Property::NAME).Get<Dali::String>(), "Backdrop");
   DALI_TEST_EQUAL(root.GetChildAt(1).GetProperty(Actor::Property::NAME).Get<Dali::String>(), "ExerciseDemo");
 
+  END_TEST;
+}
+
+int UtcDaliDliLoaderBlendShapeHeaderReadFailure(void)
+{
+  ToolkitTestApplication app;
+  for(bool rawOnly : {true, false})
+  {
+    Context ctx;
+    ModelLoader loader(TEST_RESOURCE_DIR "/morph.dli", TEST_RESOURCE_DIR "/", ctx.output);
+    ResourceBundle::PathProvider endOfMeshFile = [&](ResourceType::Value type)
+    {
+      if(type == ResourceType::Mesh)
+      {
+        auto& mesh = ctx.resources.mMeshes[0].first;
+        mesh.mBlendShapeHeader.mOffset = std::filesystem::file_size(std::filesystem::path(TEST_RESOURCE_DIR) / mesh.mUri.CStr());
+      }
+      return ctx.pathProvider(type);
+    };
+    DALI_TEST_CHECK(!loader.LoadModel(endOfMeshFile, rawOnly));
+    DALI_TEST_CHECK(!ctx.resources.mRawResourcesLoading && !ctx.resources.mResourcesGenerating);
+    DALI_TEST_CHECK(!ctx.resources.mRawResourcesLoaded && !ctx.resources.mResourcesGenerated);
+  }
   END_TEST;
 }
 

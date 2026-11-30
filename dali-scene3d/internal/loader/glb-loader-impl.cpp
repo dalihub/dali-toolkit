@@ -22,6 +22,7 @@
 #include <dali/devel-api/adaptor-framework/file-stream.h>
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
+#include <limits>
 #include <locale>
 
 // INTERNAL INCLUDES
@@ -53,6 +54,28 @@ struct ChunkHeader
   uint32_t chunkType;
 };
 
+bool ReadChunk(std::istream& stream, uint32_t containerLength, uint32_t expectedType, std::vector<uint8_t>& data)
+{
+  const auto position = stream.tellg();
+  if(position < 0 || position > containerLength || containerLength - static_cast<uint32_t>(position) < sizeof(ChunkHeader))
+  {
+    return false;
+  }
+  const auto remaining = containerLength - static_cast<uint32_t>(position) - sizeof(ChunkHeader);
+  ChunkHeader header{};
+  if(!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.chunkType != expectedType)
+  {
+    return false;
+  }
+  if(header.chunkLength > remaining ||
+     header.chunkLength > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()))
+  {
+    return false;
+  }
+  data.resize(header.chunkLength);
+  return data.empty() || static_cast<bool>(stream.read(reinterpret_cast<char*>(data.data()), header.chunkLength));
+}
+
 } // namespace
 
 bool GlbLoaderImpl::LoadModel(const Dali::String& url, Dali::Scene3D::Loader::LoadResult& result)
@@ -68,46 +91,32 @@ bool GlbLoaderImpl::LoadModel(const Dali::String& url, Dali::Scene3D::Loader::Lo
     return false;
   }
 
-  GlbHeader glbHeader;
+  GlbHeader glbHeader{};
   stream.clear();
-  stream.seekg(0u, stream.beg);
-  stream.read(reinterpret_cast<char*>(&glbHeader), sizeof(GlbHeader));
-
-  if(glbHeader.magic != GLB_MAGIC)
+  stream.seekg(0, stream.end);
+  const auto end = stream.tellg();
+  stream.seekg(0, stream.beg);
+  if(end < 0 || !stream.read(reinterpret_cast<char*>(&glbHeader), sizeof(glbHeader)) || glbHeader.magic != GLB_MAGIC ||
+     glbHeader.length < sizeof(GlbHeader) || glbHeader.length > end)
   {
     DALI_LOG_ERROR("Wrong file format, url : %s\n", stdUrl.c_str());
     return false;
   }
 
-  ChunkHeader jsonChunkHeader;
-  stream.read(reinterpret_cast<char*>(&jsonChunkHeader), sizeof(ChunkHeader));
-
-  if(jsonChunkHeader.chunkType != JSON_CHUNK_TYPE)
+  std::vector<uint8_t> jsonChunkData;
+  if(!ReadChunk(stream, glbHeader.length, JSON_CHUNK_TYPE, jsonChunkData))
   {
-    DALI_LOG_ERROR("Glb files first chunk is not a json chunk.\n");
+    DALI_LOG_ERROR("Invalid GLB JSON chunk.\n");
     return false;
   }
-
-  std::vector<uint8_t> jsonChunkData;
-  jsonChunkData.resize(jsonChunkHeader.chunkLength);
-  stream.read(reinterpret_cast<char*>(&jsonChunkData[0]), static_cast<std::streamsize>(static_cast<size_t>(jsonChunkHeader.chunkLength)));
   std::string gltfText(jsonChunkData.begin(), jsonChunkData.end());
 
-  uint32_t             binaryChunkOffset = sizeof(GlbHeader) + sizeof(ChunkHeader) + jsonChunkHeader.chunkLength;
+  const uint64_t       binaryChunkOffset = sizeof(GlbHeader) + sizeof(ChunkHeader) + static_cast<uint64_t>(jsonChunkData.size());
   std::vector<uint8_t> binaryChunkData;
-  if(glbHeader.length > binaryChunkOffset)
+  if(glbHeader.length > binaryChunkOffset && !ReadChunk(stream, glbHeader.length, DATA_CHUNK_TYPE, binaryChunkData))
   {
-    ChunkHeader binaryChunkHeader;
-    stream.read(reinterpret_cast<char*>(&binaryChunkHeader), sizeof(ChunkHeader));
-
-    if(binaryChunkHeader.chunkType != DATA_CHUNK_TYPE)
-    {
-      DALI_LOG_ERROR("Glb files has wrong binary chunk data.\n");
-      return false;
-    }
-
-    binaryChunkData.resize(binaryChunkHeader.chunkLength);
-    stream.read(reinterpret_cast<char*>(&binaryChunkData[0]), static_cast<std::streamsize>(static_cast<size_t>(binaryChunkHeader.chunkLength)));
+    DALI_LOG_ERROR("Invalid GLB binary chunk.\n");
+    return false;
   }
 
   json::unique_ptr root(json_parse(gltfText.c_str(), gltfText.size()));

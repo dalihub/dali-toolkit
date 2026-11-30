@@ -24,6 +24,7 @@
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
 #include <locale>
+#include <sstream>
 
 using Dali::Integration::ToDaliString;
 using Dali::Integration::ToStdString;
@@ -70,7 +71,13 @@ BufferDefinition::BufferDefinition(BufferDefinition&& other)
 std::iostream& BufferDefinition::GetBufferStream()
 {
   LoadBuffer();
-  auto& stream = mImpl->stream.get()->GetStream();
+  if(!mImpl->stream)
+  {
+    static thread_local std::stringstream unavailable;
+    unavailable.setstate(std::ios::failbit);
+    return unavailable;
+  }
+  auto& stream = mImpl->stream->GetStream();
   stream.imbue(std::locale::classic());
   return stream;
 }
@@ -102,6 +109,10 @@ void BufferDefinition::LoadBuffer()
         mImpl->buffer.Clear();
         std::vector<uint8_t> tempBuffer;
         Dali::Toolkit::DecodeBase64FromString(data, tempBuffer);
+        if(mByteLength > tempBuffer.size())
+        {
+          return;
+        }
         mImpl->buffer.Insert(mImpl->buffer.End(), const_cast<uint8_t*>(tempBuffer.data()), const_cast<uint8_t*>(tempBuffer.data() + tempBuffer.size()));
         mImpl->stream = std::make_shared<Dali::FileStream>(mImpl->buffer.Data(), mByteLength, FileStream::READ | FileStream::BINARY);
         mIsEmbedded   = true;
