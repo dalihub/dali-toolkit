@@ -12,6 +12,8 @@ subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
 */
+#include <limits.h>
+#include <stdint.h>
 #include <assert.h>
 
 #include "b3DNA.h"
@@ -19,6 +21,7 @@ subject to the following restrictions:
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <vector>
 
 //this define will force traversal of structures, to check backward (and forward) compatibility
 //#define TEST_BACKWARD_FORWARD_COMPATIBILITY
@@ -128,221 +131,179 @@ int bDNA::getPointerSize()
 }
 
 // ----------------------------------------------------- //
-void bDNA::initRecurseCmpFlags(int iter)
-{
-	// iter is FDF_STRUCT_NEQU
-
-	short *oldStrc = mStructs[iter];
-	short type = oldStrc[0];
-
-	for (int i = 0; i < (int)mStructs.size(); i++)
-	{
-		if (i != iter && mCMPFlags[i] == FDF_STRUCT_EQU)
-		{
-			short *curStruct = mStructs[i];
-			int eleLen = curStruct[1];
-			curStruct += 2;
-
-			for (int j = 0; j < eleLen; j++, curStruct += 2)
-			{
-				if (curStruct[0] == type)
-				{
-					//char *name = m_Names[curStruct[1]].m_name;
-					//if (name[0] != '*')
-					if (m_Names[curStruct[1]].m_isPointer)
-					{
-						mCMPFlags[i] = FDF_STRUCT_NEQU;
-						initRecurseCmpFlags(i);
-					}
-				}
-			}
-		}
-	}
-}
-
-// ----------------------------------------------------- //
 void bDNA::initCmpFlags(bDNA *memDNA)
 {
-	// compare the file to memory
-	// this ptr should be the file data
-
-	assert(!(m_Names.size() == 0));  // && "SDNA empty!");
-	mCMPFlags.resize(mStructs.size(), FDF_NONE);
-
-	int i;
-	for (i = 0; i < (int)mStructs.size(); i++)
+	mCMPFlags.resize(mStructs.size(), FDF_STRUCT_NEQU);
+	for (int i = 0; i < mStructs.size(); ++i)
 	{
-		short *oldStruct = mStructs[i];
-
-		int oldLookup = getReverseType(oldStruct[0]);
-		if (oldLookup == -1)
+		const short *file = mStructs[i];
+		const int memoryIndex = memDNA->getReverseType(getType(file[0]));
+		if (memoryIndex < 0)
 		{
 			mCMPFlags[i] = FDF_NONE;
 			continue;
 		}
-		//char* typeName = mTypes[oldStruct[0]];
 
-//#define SLOW_FORWARD_COMPATIBLE 1
-#ifdef SLOW_FORWARD_COMPATIBLE
-		char *typeName = mTypes[oldLookup];
-		int newLookup = memDNA->getReverseType(typeName);
-		if (newLookup == -1)
-		{
-			mCMPFlags[i] = FDF_NONE;
+		const short *memory = memDNA->getStruct(memoryIndex);
+		if (file[1] != memory[1] || getLength(file[0]) != memDNA->getLength(memory[0]))
 			continue;
-		}
-		short *curStruct = memDNA->mStructs[newLookup];
-#else
-		// memory for file
 
-		if (oldLookup < memDNA->mStructs.size())
+		bool equal = true;
+		for (int j = 0; j < file[1]; ++j)
 		{
-			short *curStruct = memDNA->mStructs[oldLookup];
-#endif
-
-		// rebuild...
-		mCMPFlags[i] = FDF_STRUCT_NEQU;
-
-#ifndef TEST_BACKWARD_FORWARD_COMPATIBILITY
-
-		if (curStruct[1] == oldStruct[1])
-		{
-			// type len same ...
-			if (mTlens[oldStruct[0]] == memDNA->mTlens[curStruct[0]])
+			const short *src = file + 2 + 2 * j;
+			const short *dst = memory + 2 + 2 * j;
+			if (strcmp(getName(src[1]), memDNA->getName(dst[1])) != 0 ||
+				strcmp(getType(src[0]), memDNA->getType(dst[0])) != 0 ||
+				getElementSize(src[0], src[1]) != memDNA->getElementSize(dst[0], dst[1]))
 			{
-				bool isSame = true;
-				int elementLength = oldStruct[1];
-
-				curStruct += 2;
-				oldStruct += 2;
-
-				for (int j = 0; j < elementLength; j++, curStruct += 2, oldStruct += 2)
-				{
-					// type the same
-					//const char* typeFileDNA = mTypes[oldStruct[0]];
-					//const char* typeMemDNA = mTypes[curStruct[0]];
-					if (strcmp(mTypes[oldStruct[0]], memDNA->mTypes[curStruct[0]]) != 0)
-					{
-						isSame = false;
-						break;
-					}
-
-					// name the same
-					if (strcmp(m_Names[oldStruct[1]].m_name, memDNA->m_Names[curStruct[1]].m_name) != 0)
-					{
-						isSame = false;
-						break;
-					}
-				}
-				// flag valid ==
-				if (isSame)
-					mCMPFlags[i] = FDF_STRUCT_EQU;
+				equal = false;
+				break;
 			}
 		}
-#endif
+		if (equal)
+			mCMPFlags[i] = FDF_STRUCT_EQU;
 	}
+
+	// Even with matching field widths, an embedded value can have a different layout.
+	bool changed;
+	do
+	{
+		changed = false;
+		for (int i = 0; i < mStructs.size(); ++i)
+		{
+			if (!flagEqual(i))
+				continue;
+			const short *strc = mStructs[i];
+			for (int j = 0; j < strc[1]; ++j)
+			{
+				const short *member = strc + 2 + 2 * j;
+				const int nested = getReverseType(member[0]);
+				if (nested != -1 && !m_Names[member[1]].m_isPointer && !flagEqual(nested))
+				{
+					mCMPFlags[i] = FDF_STRUCT_NEQU;
+					changed = true;
+					break;
+				}
+			}
+		}
+	} while (changed);
 }
 
-// recurse in
-for (i = 0; i < (int)mStructs.size(); i++)
+static bool readArrayDimensions(const char *name, int &first, int &second)
 {
-	if (mCMPFlags[i] == FDF_STRUCT_NEQU)
-		initRecurseCmpFlags(i);
-}
-}
-
-static int name_is_array(char *name, int *dim1, int *dim2)
-{
-	int len = strlen(name);
-	/*fprintf(stderr,"[%s]",name);*/
-	/*if (len >= 1) {
-	if (name[len-1] != ']')
-	return 1;
-	}
-	return 0;*/
-	char *bp;
-	int num;
-	if (dim1)
+	first = second = 1;
+	const char *bracket = strchr(name, '[');
+	for (int *dimension : {&first, &second})
 	{
-		*dim1 = 1;
-	}
-	if (dim2)
-	{
-		*dim2 = 1;
-	}
-	bp = strchr(name, '[');
-	if (!bp)
-	{
-		return 0;
-	}
-	num = 0;
-	while (++bp < name + len - 1)
-	{
-		const char c = *bp;
-		if (c == ']')
-		{
+		if (!bracket)
 			break;
-		}
-		if (c <= '9' && c >= '0')
+		int value = 0;
+		const char *digit = bracket + 1;
+		for (; *digit >= '0' && *digit <= '9'; ++digit)
 		{
-			num *= 10;
-			num += (c - '0');
+			if (value > (INT_MAX - (*digit - '0')) / 10)
+				return false;
+			value = value * 10 + (*digit - '0');
 		}
-		else
-		{
-			printf("array parse error.\n");
-			return 0;
-		}
+		if (*digit != ']' || value == 0)
+			return false;
+		*dimension = value;
+		bracket = strchr(digit + 1, '[');
 	}
-	if (dim2)
-	{
-		*dim2 = num;
-	}
-
-	/* find second dim, if any. */
-	bp = strchr(bp, '[');
-	if (!bp)
-	{
-		return 1; /* at least we got the first dim. */
-	}
-	num = 0;
-	while (++bp < name + len - 1)
-	{
-		const char c = *bp;
-		if (c == ']')
-		{
-			break;
-		}
-		if (c <= '9' && c >= '0')
-		{
-			num *= 10;
-			num += (c - '0');
-		}
-		else
-		{
-			printf("array2 parse error.\n");
-			return 1;
-		}
-	}
-	if (dim1)
-	{
-		if (dim2)
-		{
-			*dim1 = *dim2;
-			*dim2 = num;
-		}
-		else
-		{
-			*dim1 = num;
-		}
-	}
-
-	return 1;
+	return first <= INT_MAX / second;
 }
 
 // ----------------------------------------------------- //
+bool bDNA::validateBuffer(const char *data, int len, bool swap)
+{
+	if (!data || len < 4)
+		return false;
+
+	const char *cursor = data;
+	const char *end = data + len;
+	auto takeTag = [&](const char *tag)
+	{
+		if (end - cursor < 4 || memcmp(cursor, tag, 4) != 0)
+			return false;
+		cursor += 4;
+		return true;
+	};
+	auto takeCount = [&](int &value)
+	{
+		if (end - cursor < static_cast<int>(sizeof(int)))
+			return false;
+		memcpy(&value, cursor, sizeof(value));
+		cursor += sizeof(value);
+		if (swap)
+			value = ChunkUtils::swapInt(value);
+		return value >= 0;
+	};
+	auto takeStrings = [&](int count)
+	{
+		while (count-- > 0)
+		{
+			const char *terminator = static_cast<const char *>(memchr(cursor, 0, end - cursor));
+			if (!terminator || terminator == cursor)
+				return false;
+			cursor = terminator + 1;
+		}
+		const auto padding = (4u - (reinterpret_cast<uintptr_t>(cursor) & 3u)) & 3u;
+		if (padding > static_cast<uintptr_t>(end - cursor))
+			return false;
+		cursor += padding;
+		return true;
+	};
+	auto takeShort = [&](short &value)
+	{
+		if (end - cursor < static_cast<int>(sizeof(short)))
+			return false;
+		memcpy(&value, cursor, sizeof(value));
+		cursor += sizeof(value);
+		if (swap)
+			value = ChunkUtils::swapShort(value);
+		return value >= 0;
+	};
+
+	if (!takeTag("SDNA") || !takeTag("NAME"))
+		return false;
+	int names, types, structures;
+	if (!takeCount(names) || names == 0 || !takeStrings(names) ||
+		!takeTag("TYPE") || !takeCount(types) || !takeStrings(types) || !takeTag("TLEN"))
+		return false;
+	for (int i = 0; i < types; ++i)
+	{
+		short typeSize;
+		if (!takeShort(typeSize))
+			return false;
+	}
+	if (types & 1)
+	{
+		if (end - cursor < 2)
+			return false;
+		cursor += 2;
+	}
+	if (!takeTag("STRC") || !takeCount(structures))
+		return false;
+	for (int i = 0; i < structures; ++i)
+	{
+		short type, count;
+		if (!takeShort(type) || type >= types || !takeShort(count))
+			return false;
+		for (int j = 0; j < count; ++j)
+		{
+			short name;
+			if (!takeShort(type) || type >= types || !takeShort(name) || name >= names)
+				return false;
+		}
+	}
+	return true;
+}
+
 void bDNA::init(char *data, int len, bool swap)
 {
+	if (!validateBuffer(data, len, swap))
+		return;
 	int *intPtr = 0;
 	short *shtPtr = 0;
 	char *cp = 0;
@@ -380,7 +341,8 @@ void bDNA::init(char *data, int len, bool swap)
 		bNameInfo info;
 		info.m_name = cp;
 		info.m_isPointer = (info.m_name[0] == '*') || (info.m_name[1] == '*');
-		name_is_array(info.m_name, &info.m_dim0, &info.m_dim1);
+		if (!readArrayDimensions(info.m_name, info.m_dim0, info.m_dim1))
+			return;
 		m_Names.push_back(info);
 		while (*cp) cp++;
 		cp++;
@@ -490,12 +452,72 @@ void bDNA::init(char *data, int len, bool swap)
 		short *strc = mStructs.at(i);
 		if (!mPtrLen && strcmp(mTypes[strc[0]], "ListBase") == 0)
 		{
-			mPtrLen = mTlens[strc[0]] / 2;
+			const int size = mTlens[strc[0]];
+			if (size == 8 || size == 16)
+				mPtrLen = size / 2;
 		}
 
 		mStructReverse.insert(strc[0], i);
 		mTypeLookup.insert(b3HashString(mTypes[strc[0]]), i);
 	}
+
+	for (i = 0; i < mStructs.size(); ++i)
+	{
+		const short *structure = mStructs[i];
+		int remaining = mTlens[structure[0]];
+		for (int j = 0; j < structure[1]; ++j)
+		{
+			const short memberType = structure[2 + 2 * j];
+			const short memberName = structure[3 + 2 * j];
+			const auto &member = m_Names[memberName];
+			const int width = member.m_isPointer ? mPtrLen : mTlens[memberType];
+			const int count = member.m_dim0 * member.m_dim1;
+			if ((member.m_isPointer && mPtrLen != 4 && mPtrLen != 8) ||
+				width <= 0 || count > remaining / width)
+			{
+				mStructs.clear();
+				return;
+			}
+			remaining -= width * count;
+		}
+	}
+
+	std::vector<int> heights(mStructs.size());
+	for (i = 0; i < mStructs.size(); ++i)
+	{
+		if (embeddedStructHeight(i, 0, heights.data()) < 0)
+		{
+			mStructs.clear();
+			return;
+		}
+	}
+}
+
+int bDNA::embeddedStructHeight(int index, int depth, int *heights)
+{
+	constexpr int maxDepth = 256;
+	if (depth == maxDepth || heights[index] < 0)
+		return -1;
+	if (heights[index] > 0)
+		return heights[index] <= maxDepth - depth ? heights[index] : -1;
+
+	heights[index] = -1;
+	int height = 1;
+	const short *strc = mStructs[index];
+	for (int i = 0; i < strc[1]; ++i)
+	{
+		const short *member = strc + 2 + 2 * i;
+		const int nested = getReverseType(member[0]);
+		if (nested == -1 || isPointer(member[1]))
+			continue;
+		const int childHeight = embeddedStructHeight(nested, depth + 1, heights);
+		if (childHeight < 0)
+			return -1;
+		if (childHeight >= height)
+			height = childHeight + 1;
+	}
+	heights[index] = height;
+	return height;
 }
 
 // ----------------------------------------------------- //

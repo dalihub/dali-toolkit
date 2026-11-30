@@ -89,14 +89,16 @@ protected:
 	//void swapPtr(char *dst, char *src);
 
 	void parseStruct(char *strcPtr, char *dtPtr, int old_dna, int new_dna, bool fixupPointers);
-	void getMatchingFileDNA(short *old, const char *lookupName, const char *lookupType, char *strcData, char *data, bool fixupPointers);
+	void getMatchingFileDNA(short *old, const char *lookupName, const char *lookupType, int destinationSize, char *strcData, char *data, bool fixupPointers);
 	char *getFileElement(short *firstStruct, char *lookupName, char *lookupType, char *data, short **foundPos);
 
 	void swap(char *head, class bChunkInd &ch, bool ignoreEndianFlag);
 	void swapData(char *data, short type, int arraySize, bool ignoreEndianFlag);
 	void swapStruct(int dna_nr, char *data, bool ignoreEndianFlag);
 	void swapLen(char *dataPtr);
-	void swapDNA(char *ptr);
+	bool swapDNA(char *data, int length);
+	bool isSoftBodyMaterialPointerArray(const bChunkInd &chunk);
+	bool hasCompleteRecords(const bChunkInd &chunk);
 
 	char *readStruct(char *head, class bChunkInd &chunk);
 	char *getAsString(int code);

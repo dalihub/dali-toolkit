@@ -627,6 +627,8 @@ void gridRaycast(Action_T& quadAction, const btVector3& beginPos, const btVector
 			// to be in sync with the initialization step
 			rs.param = paramCrossX;
 			paramCrossX += paramDeltaX;
+			if (!(paramCrossX > rs.param))
+				break;
 		}
 		else
 		{
@@ -634,6 +636,8 @@ void gridRaycast(Action_T& quadAction, const btVector3& beginPos, const btVector
 			rs.z += ziStep;
 			rs.param = paramCrossZ;
 			paramCrossZ += paramDeltaZ;
+			if (!(paramCrossZ > rs.param))
+				break;
 		}
 
 		if (rs.param > rs.maxDistanceFlat)

@@ -14,6 +14,7 @@ subject to the following restrictions:
 */
 
 #include "btCollisionWorldImporter.h"
+#include <climits>
 #include "btBulletCollisionCommon.h"
 #include "LinearMath/btSerializer.h"  //for btBulletSerializedArrays definition
 
@@ -276,8 +277,12 @@ btCollisionShape* btCollisionWorldImporter::convertCollisionShape(btCollisionSha
 			if (gimpactData->m_gimpactSubType == CONST_GIMPACT_TRIMESH_SHAPE)
 			{
 				btStridingMeshInterfaceData* interfaceData = createStridingMeshInterfaceData(&gimpactData->m_meshInterface);
+				if (!interfaceData)
+					return 0;
 				btTriangleIndexVertexArray* meshInterface = createMeshInterface(*interfaceData);
 
+				if (!meshInterface)
+					return 0;
 				btGImpactMeshShape* gimpactShape = createGimpactShape(meshInterface);
 				btVector3 localScaling;
 				localScaling.deSerializeFloat(gimpactData->m_localScaling);
@@ -488,8 +493,10 @@ btCollisionShape* btCollisionWorldImporter::convertCollisionShape(btCollisionSha
 		{
 			btTriangleMeshShapeData* trimesh = (btTriangleMeshShapeData*)shapeData;
 			btStridingMeshInterfaceData* interfaceData = createStridingMeshInterfaceData(&trimesh->m_meshInterface);
+			if (!interfaceData)
+				return 0;
 			btTriangleIndexVertexArray* meshInterface = createMeshInterface(*interfaceData);
-			if (!meshInterface->getNumSubParts())
+			if (!meshInterface || !meshInterface->getNumSubParts())
 			{
 				return 0;
 			}
@@ -528,6 +535,24 @@ btCollisionShape* btCollisionWorldImporter::convertCollisionShape(btCollisionSha
 			}
 #endif
 
+			if (bvh && bvh->isQuantized())
+			{
+				const auto& parts = meshInterface->getIndexedMeshArray();
+				const auto& nodes = bvh->getQuantizedNodeArray();
+				const int nodeCount = trimesh->m_quantizedDoubleBvh ? trimesh->m_quantizedDoubleBvh->m_curNodeIndex
+																   : trimesh->m_quantizedFloatBvh->m_curNodeIndex;
+				if (nodeCount < 0 || nodeCount > nodes.size())
+					return 0;
+				for (int nodeIndex = 0; nodeIndex < nodeCount; ++nodeIndex)
+				{
+					const auto& node = nodes[nodeIndex];
+					if (!node.isLeafNode())
+						continue;
+					const int part = node.getPartId();
+					if (part < 0 || part >= parts.size() || node.getTriangleIndex() >= parts[part].m_numTriangles)
+						return 0;
+				}
+			}
 			btBvhTriangleMeshShape* trimeshShape = createBvhTriangleMeshShape(meshInterface, bvh);
 			trimeshShape->setMargin(trimesh->m_collisionMargin);
 			shape = trimeshShape;
@@ -607,8 +632,28 @@ char* btCollisionWorldImporter::duplicateName(const char* name)
 	return 0;
 }
 
+static bool hasMeshPartData(const btStridingMeshInterfaceData& data)
+{
+	if (data.m_numMeshParts < 0 || (data.m_numMeshParts && !data.m_meshPartsPtr))
+		return false;
+	for (int i = 0; i < data.m_numMeshParts; ++i)
+	{
+		const btMeshPartData& part = data.m_meshPartsPtr[i];
+		if (part.m_numTriangles < 0 || part.m_numTriangles > INT_MAX / 3 || part.m_numVertices < 0)
+			return false;
+		if (part.m_numVertices && !part.m_vertices3f && !part.m_vertices3d)
+			return false;
+		if (part.m_numTriangles && (!part.m_numVertices ||
+			(!part.m_indices32 && !part.m_3indices16 && !part.m_indices16 && !part.m_3indices8)))
+			return false;
+	}
+	return true;
+}
+
 btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStridingMeshInterfaceData& meshData)
 {
+	if (!hasMeshPartData(meshData))
+		return 0;
 	btTriangleIndexVertexArray* meshInterface = createTriangleMeshContainer();
 
 	for (int i = 0; i < meshData.m_numMeshParts; i++)
@@ -625,6 +670,8 @@ btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStri
 			m_indexArrays.push_back(indexArray);
 			for (int j = 0; j < 3 * meshPart.m_numTriangles; j++)
 			{
+				if (static_cast<unsigned int>(meshData.m_meshPartsPtr[i].m_indices32[j].m_value) >= static_cast<unsigned int>(meshPart.m_numVertices))
+					return 0;
 				indexArray[j] = meshData.m_meshPartsPtr[i].m_indices32[j].m_value;
 			}
 			meshPart.m_triangleIndexBase = (const unsigned char*)indexArray;
@@ -641,8 +688,14 @@ btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStri
 
 				for (int j = 0; j < meshPart.m_numTriangles; j++)
 				{
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[0]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j] = meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[0];
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[1]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j + 1] = meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[1];
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[2]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j + 2] = meshData.m_meshPartsPtr[i].m_3indices16[j].m_values[2];
 				}
 
@@ -656,6 +709,8 @@ btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStri
 				m_shortIndexArrays.push_back(indexArray);
 				for (int j = 0; j < 3 * meshPart.m_numTriangles; j++)
 				{
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_indices16[j].m_value) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[j] = meshData.m_meshPartsPtr[i].m_indices16[j].m_value;
 				}
 
@@ -672,8 +727,14 @@ btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStri
 
 				for (int j = 0; j < meshPart.m_numTriangles; j++)
 				{
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[0]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j] = meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[0];
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[1]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j + 1] = meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[1];
+					if (static_cast<unsigned short>(meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[2]) >= static_cast<unsigned int>(meshPart.m_numVertices))
+						return 0;
 					indexArray[3 * j + 2] = meshData.m_meshPartsPtr[i].m_3indices8[j].m_values[2];
 				}
 
@@ -726,6 +787,8 @@ btTriangleIndexVertexArray* btCollisionWorldImporter::createMeshInterface(btStri
 
 btStridingMeshInterfaceData* btCollisionWorldImporter::createStridingMeshInterfaceData(btStridingMeshInterfaceData* interfaceData)
 {
+	if (!interfaceData || !hasMeshPartData(*interfaceData))
+		return 0;
 	//create a new btStridingMeshInterfaceData that is an exact copy of shapedata and store it in the WorldImporter
 	btStridingMeshInterfaceData* newData = new btStridingMeshInterfaceData;
 

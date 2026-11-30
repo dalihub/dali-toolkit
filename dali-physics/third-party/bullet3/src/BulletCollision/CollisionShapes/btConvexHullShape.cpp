@@ -65,7 +65,8 @@ btVector3 btConvexHullShape::localGetSupportingVertexWithoutMargin(const btVecto
 	{
 		btVector3 scaled = vec * m_localScaling;
 		int index = (int)scaled.maxDot(&m_unscaledPoints[0], m_unscaledPoints.size(), maxDot);  // FIXME: may violate encapsulation of m_unscaledPoints
-		return m_unscaledPoints[index] * m_localScaling;
+		if (index >= 0 && index < m_unscaledPoints.size())
+			return m_unscaledPoints[index] * m_localScaling;
 	}
 
 	return supVec;

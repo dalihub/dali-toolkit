@@ -95,9 +95,9 @@ struct b3MinkowskiDiff
 	b3Vector3 Support(const b3Vector3& d, unsigned int index, const b3AlignedObjectArray<b3Vector3>& verticesA, const b3AlignedObjectArray<b3Vector3>& verticesB) const
 	{
 		if (index)
-			return (Support1(d, verticesA));
+			return (Support1(d, verticesB));
 		else
-			return (Support0(d, verticesB));
+			return (Support0(d, verticesA));
 	}
 };
 

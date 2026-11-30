@@ -182,7 +182,7 @@ __inline float4 lerp3(const float4 a,const float4 b, float  t)
 
 
 // Clips a face to the back of a plane, return the number of vertices out, stored in ppVtxOut
-int clipFaceGlobal(__global const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float planeEqWS, __global float4* ppVtxOut)
+int clipFaceGlobal(__global const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float planeEqWS, __global float4* ppVtxOut, int capacity)
 {
 	
 	int ve;
@@ -206,11 +206,13 @@ int clipFaceGlobal(__global const float4* pVtxIn, int numVertsIn, float4 planeNo
 			if (de<0)
 			{
 				// Start < 0, end < 0, so output endVertex
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 			else
 			{
 				// Start < 0, end >= 0, so output intersection
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = lerp3(firstVertex, endVertex,(ds * 1.f/(ds - de)) );
 			}
 		}
@@ -219,7 +221,9 @@ int clipFaceGlobal(__global const float4* pVtxIn, int numVertsIn, float4 planeNo
 			if (de<0)
 			{
 				// Start >= 0, end < 0 so output intersection and end
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = lerp3(firstVertex, endVertex,(ds * 1.f/(ds - de)) );
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 		}
@@ -232,7 +236,7 @@ int clipFaceGlobal(__global const float4* pVtxIn, int numVertsIn, float4 planeNo
 
 
 // Clips a face to the back of a plane, return the number of vertices out, stored in ppVtxOut
-int clipFace(const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float planeEqWS, float4* ppVtxOut)
+int clipFace(const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float planeEqWS, float4* ppVtxOut, int capacity)
 {
 	
 	int ve;
@@ -258,11 +262,13 @@ int clipFace(const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float pl
 			if (de<0)
 			{
 				// Start < 0, end < 0, so output endVertex
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 			else
 			{
 				// Start < 0, end >= 0, so output intersection
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = lerp3(firstVertex, endVertex,(ds * 1.f/(ds - de)) );
 			}
 		}
@@ -271,7 +277,9 @@ int clipFace(const float4* pVtxIn, int numVertsIn, float4 planeNormalWS,float pl
 			if (de<0)
 			{
 				// Start >= 0, end < 0 so output intersection and end
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = lerp3(firstVertex, endVertex,(ds * 1.f/(ds - de)) );
+				if (numVertsOut >= capacity) return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 		}
@@ -344,7 +352,7 @@ int clipFaceAgainstHull(const float4 separatingNormal, __global const b3ConvexPo
 		
 		//clip face
 		//clipFace(*pVtxIn, *pVtxOut,planeNormalWS,planeEqWS);
-		numVertsOut = clipFace(pVtxIn, numVertsIn, planeNormalWS,planeEqWS, pVtxOut);
+		numVertsOut = clipFace(pVtxIn, numVertsIn, planeNormalWS,planeEqWS, pVtxOut, capacityWorldVertsB2);
 
 		//btSwap(pVtxIn,pVtxOut);
 		float4* tmp = pVtxOut;
@@ -448,7 +456,7 @@ int clipFaceAgainstHullLocalA(const float4 separatingNormal, const b3ConvexPolyh
 		
 		//clip face
 		//clipFace(*pVtxIn, *pVtxOut,planeNormalWS,planeEqWS);
-		numVertsOut = clipFace(pVtxIn, numVertsIn, planeNormalWS,planeEqWS, pVtxOut);
+		numVertsOut = clipFace(pVtxIn, numVertsIn, planeNormalWS,planeEqWS, pVtxOut, capacityWorldVertsB2);
 
 		//btSwap(pVtxIn,pVtxOut);
 		float4* tmp = pVtxOut;
@@ -519,8 +527,10 @@ int	clipHullAgainstHull(const float4 separatingNormal,
 	}
 
 	{
+		if (closestFaceB < 0) return 0;
 		const b3GpuFace_t polyB = faces[hullB->m_faceOffset+closestFaceB];
 		const int numVertices = polyB.m_numIndices;
+		if (numVertices > capacityWorldVerts) return 0;
 		for(int e0=0;e0<numVertices;e0++)
 		{
 			const float4 b = vertices[hullB->m_vertexOffset+indices[polyB.m_indexOffset+e0]];
@@ -578,8 +588,10 @@ int	clipHullAgainstHullLocalA(const float4 separatingNormal,
 	}
 
 	{
+		if (closestFaceB < 0) return 0;
 		const b3GpuFace_t polyB = facesB[hullB->m_faceOffset+closestFaceB];
 		const int numVertices = polyB.m_numIndices;
+		if (numVertices > capacityWorldVerts) return 0;
 		for(int e0=0;e0<numVertices;e0++)
 		{
 			const float4 b = verticesB[hullB->m_vertexOffset+indicesB[polyB.m_indexOffset+e0]];
@@ -1459,6 +1471,7 @@ int	findClippingFaces(const float4 separatingNormal,
 {
 	int numContactsOut = 0;
 	int numWorldVertsB1= 0;
+	clippingFaces[pairIndex] = (int4)(-1, -1, 0, 0);
     
     
 	int closestFaceB=-1;
@@ -1480,8 +1493,10 @@ int	findClippingFaces(const float4 separatingNormal,
 	}
     
 	{
+		if (closestFaceB < 0) return 0;
 		const b3GpuFace_t polyB = faces[hullB->m_faceOffset+closestFaceB];
 		const int numVertices = polyB.m_numIndices;
+		if (numVertices > capacityWorldVerts) return 0;
 		for(int e0=0;e0<numVertices;e0++)
 		{
 			const float4 b = vertices[hullB->m_vertexOffset+indices[polyB.m_indexOffset+e0]];
@@ -1511,7 +1526,9 @@ int	findClippingFaces(const float4 separatingNormal,
 		}
 	}
     
+    if (closestFaceA < 0) return 0;
     int numVerticesA = faces[hullA->m_faceOffset+closestFaceA].m_numIndices;
+    if (numVerticesA > capacityWorldVerts) return 0;
 	for(int e0=0;e0<numVerticesA;e0++)
 	{
         const float4 a = vertices[hullA->m_vertexOffset+indices[faces[hullA->m_faceOffset+closestFaceA].m_indexOffset+e0]];
@@ -1568,7 +1585,7 @@ int clipFaces(__global float4* worldVertsA1,
 		float planeEqWS1 = -dot3F4(worldA1,planeNormalWS1);
 		float4 planeNormalWS = planeNormalWS1;
 		float planeEqWS=planeEqWS1;
-		numVertsOut = clipFaceGlobal(pVtxIn, numVertsInB, planeNormalWS,planeEqWS, pVtxOut);
+		numVertsOut = clipFaceGlobal(pVtxIn, numVertsInB, planeNormalWS,planeEqWS, pVtxOut, capacityWorldVertsB2);
 		__global float4* tmp = pVtxOut;
 		pVtxOut = pVtxIn;
 		pVtxIn = tmp;
@@ -1747,7 +1764,7 @@ __kernel void   clipFacesAndFindContactsKernel(    __global const float4* separa
                         float planeEqWS1 = -dot3F4(worldA1,planeNormalWS1);
                         float4 planeNormalWS = planeNormalWS1;
                         float planeEqWS=planeEqWS1;
-                        numVertsOut = clipFaceGlobal(pVtxIn, numVertsInB, planeNormalWS,planeEqWS, pVtxOut);
+                        numVertsOut = clipFaceGlobal(pVtxIn, numVertsInB, planeNormalWS,planeEqWS, pVtxOut, capacityWorldVertsB2);
                         __global float4* tmp = pVtxOut;
                         pVtxOut = pVtxIn;
                         pVtxIn = tmp;
@@ -1769,6 +1786,7 @@ __kernel void   clipFacesAndFindContactsKernel(    __global const float4* separa
                         if (depth <=maxDist)
                         {
                             float4 pointInWorld = pVtxIn[i];
+                            if (numLocalContactsOut >= capacityWorldVertsB2) break;
                             pVtxOut[numLocalContactsOut++] = make_float4(pointInWorld.x,pointInWorld.y,pointInWorld.z,depth);
                         }
                     }

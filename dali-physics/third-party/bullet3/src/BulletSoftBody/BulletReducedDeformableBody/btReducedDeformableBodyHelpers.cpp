@@ -1,3 +1,4 @@
+#include <climits>
 #include "btReducedDeformableBodyHelpers.h"
 #include "../btSoftBodyHelpers.h"
 #include <iostream>
@@ -8,6 +9,8 @@ btReducedDeformableBody* btReducedDeformableBodyHelpers::createReducedDeformable
 	std::string filename = file_path + vtk_file;
 	btReducedDeformableBody* rsb = btReducedDeformableBodyHelpers::createFromVtkFile(worldInfo, filename.c_str());
 	
+	if (!rsb)
+		return 0;
 	rsb->setReducedModes(num_modes, rsb->m_nodes.size());
 	btReducedDeformableBodyHelpers::readReducedDeformableInfoFromFiles(rsb, file_path.c_str());
 	
@@ -20,12 +23,12 @@ btReducedDeformableBody* btReducedDeformableBodyHelpers::createFromVtkFile(btSof
 {
 	std::ifstream fs;
 	fs.open(vtk_file);
-	btAssert(fs);
+	if (!fs)
+		return 0;
 
 	typedef btAlignedObjectArray<int> Index;
 	std::string line;
 	btAlignedObjectArray<btVector3> X;
-	btVector3 position;
 	btAlignedObjectArray<Index> indices;
 	bool reading_points = false;
 	bool reading_tets = false;
@@ -44,16 +47,16 @@ btReducedDeformableBody* btReducedDeformableBodyHelpers::createFromVtkFile(btSof
 			reading_points = true;
 			reading_tets = false;
 			ss.ignore(128, ' ');  // ignore "POINTS"
-			ss >> n_points;
-			X.resize(n_points);
+			if (!(ss >> n_points) || n_points > INT_MAX || X.size() != 0)
+				return 0;
 		}
 		else if (line.substr(0, 5) == "CELLS")
 		{
 			reading_points = false;
 			reading_tets = true;
 			ss.ignore(128, ' ');  // ignore "CELLS"
-			ss >> n_tets;
-			indices.resize(n_tets);
+			if (!(ss >> n_tets) || n_tets > INT_MAX || indices.size() != 0)
+				return 0;
 		}
 		else if (line.substr(0, 10) == "CELL_TYPES")
 		{
@@ -62,38 +65,36 @@ btReducedDeformableBody* btReducedDeformableBodyHelpers::createFromVtkFile(btSof
 		}
 		else if (reading_points)
 		{
-			btScalar p;
-			ss >> p;
-			position.setX(p);
-			ss >> p;
-			position.setY(p);
-			ss >> p;
-			position.setZ(p);
-			//printf("v %f %f %f\n", position.getX(), position.getY(), position.getZ());
-			X[x_count++] = position;
+			btScalar x, y, z;
+			if (x_count == n_points || !(ss >> x >> y >> z))
+				return 0;
+			X.push_back(btVector3(x, y, z));
+			++x_count;
 		}
 		else if (reading_tets)
 		{
 			int d;
-			ss >> d;
-			if (d != 4)
+			if (indices_count == n_tets || !(ss >> d) || d != 4)
 			{
 				printf("Load deformable failed: Only Tetrahedra are supported in VTK file.\n");
 				fs.close();
 				return 0;
 			}
-			ss.ignore(128, ' ');  // ignore "4"
 			Index tet;
 			tet.resize(4);
 			for (size_t i = 0; i < 4; i++)
 			{
-				ss >> tet[i];
+				if (!(ss >> tet[i]) || tet[i] < 0 || static_cast<size_t>(tet[i]) >= x_count)
+					return 0;
 				//printf("%d ", tet[i]);
 			}
 			//printf("\n");
-			indices[indices_count++] = tet;
+			indices.push_back(tet);
+			++indices_count;
 		}
 	}
+	if (!x_count || x_count != n_points || indices_count != n_tets)
+		return 0;
 	btReducedDeformableBody* rsb = new btReducedDeformableBody(&worldInfo, n_points, &X[0], 0);
 
 	for (int i = 0; i < n_tets; ++i)
