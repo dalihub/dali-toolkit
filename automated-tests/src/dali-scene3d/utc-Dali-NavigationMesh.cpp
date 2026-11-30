@@ -22,6 +22,8 @@
 #include <dali/integration-api/events/touch-event-integ.h>
 #include <dlfcn.h>
 #include "dali-scene3d/public-api/algorithm/navigation-mesh.h"
+#include "dali-scene3d/public-api/algorithm/path-finder.h"
+#include "dali-scene3d/internal/algorithm/navigation-mesh-header.h"
 #include "dali-scene3d/integration-api/loader/navigation-mesh-factory.h"
 
 // include collider mesh data
@@ -886,5 +888,153 @@ int UtcDaliColliderMeshModelNodeRemoveModelNode(void)
   model.AddModelNode(node);
   DALI_TEST_EQUALS(node.HasColliderMesh(), false, TEST_LOCATION);
 
+  END_TEST;
+}
+int UtcDaliNavigationSameFaceAndInvalidEndpoint(void)
+{
+  auto mesh = NavigationMeshFactory::CreateFromBuffer(GetTestColliderMesh(0u));
+  DALI_TEST_CHECK(mesh && mesh->GetFaceCount() > 0u);
+  Matrix transform = Matrix::IDENTITY;
+  transform.SetTranslation(Vector3(4.0f, 8.0f, 12.0f));
+  mesh->SetSceneTransform(transform);
+  const auto expectedPosition = mesh->PointLocalToScene(Vector3(mesh->GetFace(0u)->center));
+  const auto pastLastFace = static_cast<FaceIndex>(mesh->GetFaceCount());
+  const PathFinderAlgorithm algorithms[] = {
+    PathFinderAlgorithm::DIJKSTRA_SHORTEST_PATH,
+    PathFinderAlgorithm::SPFA,
+    PathFinderAlgorithm::SPFA_DOUBLE_WAY,
+  };
+  for(auto algorithm : algorithms)
+  {
+    auto pathFinder = PathFinder::New(*mesh, algorithm);
+    const auto waypoints = pathFinder->FindPath(FaceIndex(0), FaceIndex(0));
+    DALI_TEST_EQUALS(waypoints.Count(), 1u, TEST_LOCATION);
+    if(waypoints.Count() == 1u)
+    {
+      DALI_TEST_EQUALS(waypoints[0].GetScenePosition(), expectedPosition, 0.001f, TEST_LOCATION);
+      DALI_TEST_EQUALS(waypoints[0].GetFaceLocalSpacePosition(), Vector2::ZERO, 0.001f, TEST_LOCATION);
+    }
+    DALI_TEST_CHECK(pathFinder->FindPath(FaceIndex(0), pastLastFace).Empty());
+  }
+  DALI_TEST_CHECK(mesh->GetVertex(static_cast<VertexIndex>(mesh->GetVertexCount())) == nullptr);
+  DALI_TEST_CHECK(mesh->GetEdge(static_cast<EdgeIndex>(mesh->GetEdgeCount())) == nullptr);
+  END_TEST;
+}
+
+int UtcDaliNavigationColliderWithLargeEdgeTable(void)
+{
+  constexpr uint32_t rows = 104u;
+  constexpr uint32_t columns = 106u;
+  std::vector<Vector3> vertices;
+  std::vector<uint32_t> indices;
+  vertices.reserve((rows + 1u) * (columns + 1u));
+  indices.reserve(rows * columns * 6u);
+  for(uint32_t z = 0u; z <= rows; ++z)
+  {
+    for(uint32_t x = 0u; x <= columns; ++x)
+    {
+      vertices.emplace_back(static_cast<float>(x), 0.0f, static_cast<float>(z));
+    }
+  }
+  for(uint32_t z = 0u; z < rows; ++z)
+  {
+    for(uint32_t x = 0u; x < columns; ++x)
+    {
+      const uint32_t first = z * (columns + 1u) + x;
+      const uint32_t nextRow = first + columns + 1u;
+      indices.insert(indices.end(), {first, nextRow, first + 1u, first + 1u, nextRow, nextRow + 1u});
+    }
+  }
+
+  auto mesh = NavigationMeshFactory::CreateFromVertexFaceList(vertices.data(), nullptr, vertices.size(), indices.data(), indices.size());
+  DALI_TEST_CHECK(mesh);
+  if(mesh)
+  {
+    DALI_TEST_EQUALS(mesh->GetFaceCount(), rows * columns * 2u, TEST_LOCATION);
+    DALI_TEST_EQUALS(mesh->GetEdgeCount(), indices.size(), TEST_LOCATION);
+    DALI_TEST_EQUALS(mesh->GetVertexCount(), vertices.size(), TEST_LOCATION);
+  }
+  END_TEST;
+}
+
+int UtcDaliNavigationInvalidVertexFaceList(void)
+{
+  Vector<Vector3> vertices;
+  vertices.PushBack(Vector3::ZERO);
+  vertices.PushBack(Vector3::XAXIS);
+  vertices.PushBack(Vector3::ZAXIS);
+  Vector<Vector3> normals;
+  Vector<uint32_t> faces;
+  faces.PushBack(0u);
+  faces.PushBack(1u);
+  faces.PushBack(2u);
+  DALI_TEST_CHECK(NavigationMeshFactory::CreateFromVertexFaceList(vertices, normals, faces));
+  normals.PushBack(Vector3::YAXIS);
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromVertexFaceList(vertices, normals, faces));
+  faces[2u] = vertices.Count();
+  normals.Clear();
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromVertexFaceList(vertices, normals, faces));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromVertexFaceList(vertices.Data(), nullptr, vertices.Count(), nullptr, faces.Count()));
+  END_TEST;
+}
+
+int UtcDaliNavigationIncompleteBinary(void)
+{
+  using Header = Dali::Scene3D::Internal::Algorithm::NavigationMeshHeader_V10;
+  const auto original = GetTestColliderMesh(0u);
+  Header header;
+  std::memcpy(&header, original.Data(), sizeof(header));
+
+  auto versioned = original;
+  for(uint32_t version : {0u, 1u << 16, 2u << 16})
+  {
+    header.version = version;
+    std::memcpy(versioned.Data(), &header, sizeof(header));
+    DALI_TEST_EQUALS(bool(NavigationMeshFactory::CreateFromBuffer(versioned)), version != (2u << 16), TEST_LOCATION);
+  }
+  std::memcpy(&header, original.Data(), sizeof(header));
+  versioned = original;
+  versioned[0] = 0;
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(versioned));
+
+  auto shortHeader = original;
+  shortHeader.Resize(sizeof(header) - 1u);
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(shortHeader));
+
+  auto shortTables = original;
+  shortTables.Resize(header.dataOffset);
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(shortTables));
+
+  auto incompleteHeader = header;
+  incompleteHeader.dataOffset = sizeof(header) - 1u;
+  auto incomplete = original;
+  std::memcpy(incomplete.Data(), &incompleteHeader, sizeof(incompleteHeader));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(incomplete));
+  const auto edgesOffset = header.dataOffset + header.edgeDataOffset;
+  const auto facesOffset = header.dataOffset + header.polyDataOffset;
+
+  NavigationMesh::Edge edge;
+  std::memcpy(&edge, original.Data() + edgesOffset, sizeof(edge));
+  auto invalidEdge = original;
+  auto noFace = edge;
+  noFace.face[0] = header.polyCount;
+  std::memcpy(invalidEdge.Data() + edgesOffset, &noFace, sizeof(noFace));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(invalidEdge));
+
+  edge.vertex[0] = header.vertexCount;
+  std::memcpy(invalidEdge.Data() + edgesOffset, &edge, sizeof(edge));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(invalidEdge));
+
+  NavigationMesh::Face face;
+  std::memcpy(&face, original.Data() + facesOffset, sizeof(face));
+  auto invalidFace = original;
+  auto noVertex = face;
+  noVertex.vertex[0] = header.vertexCount;
+  std::memcpy(invalidFace.Data() + facesOffset, &noVertex, sizeof(noVertex));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(invalidFace));
+
+  face.edge[0] = header.edgeCount;
+  std::memcpy(invalidFace.Data() + facesOffset, &face, sizeof(face));
+  DALI_TEST_CHECK(!NavigationMeshFactory::CreateFromBuffer(invalidFace));
   END_TEST;
 }
