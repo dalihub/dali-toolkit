@@ -39,7 +39,7 @@ void CopyAttributeValueFromBuffer(const Attribute& attribute, const Length maxLe
 
 float ProcessFloatAttribute(const Attribute& attribute)
 {
-  return StringToFloat(attribute.valueBuffer);
+  return StringToFloat(std::string(attribute.valueBuffer, attribute.valueLength).c_str());
 }
 
 } // namespace Text

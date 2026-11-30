@@ -425,7 +425,7 @@ int UtcDaliTextMergeFontDescriptions(void)
     TextAbstraction::FontDescription description;
     PointSize26Dot6 size = 0u;
     bool isDefault = true;
-    MergeFontDescriptions(runs, defaults, 12u * 64u, 2.f, index, description, size, isDefault);
+    MergeFontDescriptions(runs.Begin(), runs.End(), defaults, 12u * 64u, 2.f, index, description, size, isDefault);
     const bool overridden = index >= 2u && index < 4u;
     DALI_TEST_EQUALS(isDefault, !overridden, TEST_LOCATION);
     DALI_TEST_EQUALS(description.family, std::string(overridden ? "Test Serif" : "Test Sans"), TEST_LOCATION);

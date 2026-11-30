@@ -23,6 +23,10 @@
 #include <dali/devel-api/common/singleton-service.h>
 #include <dali/integration-api/adaptor-framework/adaptor.h>
 #include <dali/integration-api/debug.h>
+#include <algorithm>
+#include <array>
+#include <queue>
+#include <vector>
 
 // INTERNAL INCLUDES
 #include <dali-toolkit/internal/text/emoji-helper.h>
@@ -984,6 +988,33 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
     return fontId;
   };
 
+  const auto* fontRunEnd = fontDescriptions.End();
+  const auto* fontDescriptionIt    = fontDescriptions.Begin();
+  const bool disjointFontRuns = std::adjacent_find(fontDescriptionIt, fontRunEnd,
+    [](const FontDescriptionRun& first, const FontDescriptionRun& second)
+  {
+    return first.characterRun.characterIndex + first.characterRun.numberOfCharacters > second.characterRun.characterIndex;
+  }) == fontRunEnd;
+
+  // For overlapping runs, the last active definition of each property wins.
+  // Queue by original run order so nesting and out-of-order runs retain that precedence.
+  constexpr size_t fontFieldCount = 5u;
+  std::vector<const FontDescriptionRun*> pendingRuns;
+  std::array<std::priority_queue<const FontDescriptionRun*>, fontFieldCount> activeRuns;
+  if(!disjointFontRuns)
+  {
+    for(auto it = fontDescriptions.Begin(); it != fontRunEnd; ++it)
+    {
+      pendingRuns.push_back(it);
+    }
+    std::sort(pendingRuns.begin(), pendingRuns.end(), [](const auto* first, const auto* second)
+    {
+      return first->characterRun.characterIndex < second->characterRun.characterIndex;
+    });
+  }
+  auto nextRun = pendingRuns.cbegin();
+  std::array<FontDescriptionRun, fontFieldCount> overlappingRuns;
+
   CharacterIndex lastCharacter = startIndex + numberOfCharacters - 1u;
   for(Length index = startIndex; index <= lastCharacter; ++index)
   {
@@ -997,7 +1028,57 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
     TextAbstraction::PointSize26Dot6 currentFontPointSize = defaultFontPointSize;
     bool                             isDefaultFont        = true;
 
-    MergeFontDescriptions(fontDescriptions, defaultFontDescription, defaultFontPointSize, fontSizeScale, index,
+    const auto* matchingBegin = fontDescriptionIt;
+    const auto* matchingEnd = fontRunEnd;
+    if(disjointFontRuns)
+    {
+      while(fontDescriptionIt != fontRunEnd && index >= fontDescriptionIt->characterRun.characterIndex + fontDescriptionIt->characterRun.numberOfCharacters)
+      {
+        ++fontDescriptionIt;
+      }
+      matchingBegin = fontDescriptionIt;
+      matchingEnd = (fontDescriptionIt == fontRunEnd) ? fontRunEnd : fontDescriptionIt + 1;
+    }
+    else
+    {
+      while(nextRun != pendingRuns.cend() && (*nextRun)->characterRun.characterIndex <= index)
+      {
+        const auto* run = *nextRun++;
+        const std::array fields{bool(run->familyDefined), bool(run->weightDefined), bool(run->widthDefined),
+                                bool(run->slantDefined), bool(run->sizeDefined)};
+        for(size_t field = 0u; field < fontFieldCount; ++field)
+        {
+          if(fields[field])
+          {
+            activeRuns[field].push(run);
+          }
+        }
+      }
+
+      std::array<const FontDescriptionRun*, fontFieldCount> winners;
+      auto winnerEnd = winners.begin();
+      for(auto& queue : activeRuns)
+      {
+        while(!queue.empty() &&
+              index - queue.top()->characterRun.characterIndex >= queue.top()->characterRun.numberOfCharacters)
+        {
+          queue.pop();
+        }
+        if(!queue.empty())
+        {
+          *winnerEnd++ = queue.top();
+        }
+      }
+      std::sort(winners.begin(), winnerEnd);
+      const auto uniqueEnd = std::unique(winners.begin(), winnerEnd);
+      const auto end = std::transform(winners.begin(), uniqueEnd, overlappingRuns.begin(), [](const auto* run)
+      {
+        return *run;
+      });
+      matchingBegin = overlappingRuns.data();
+      matchingEnd = end;
+    }
+    MergeFontDescriptions(matchingBegin, matchingEnd, defaultFontDescription, defaultFontPointSize, fontSizeScale, index,
                           currentFontDescription, currentFontPointSize, isDefaultFont);
 
     // Get the font for the current character.

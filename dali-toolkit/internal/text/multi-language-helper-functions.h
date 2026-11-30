@@ -34,7 +34,8 @@ namespace Text
 /**
  * @brief Merges font's descriptions to retrieve the combined font's description for a given character.
  *
- * @param[in] fontDescriptions The font's descriptions for the whole text.
+ * @param[in] fontDescriptionsBegin First font description to consider.
+ * @param[in] fontDescriptionsEnd End of the font descriptions to consider.
  * @param[in] defaultFontDescription The default font's description.
  * @param[in] defaultPointSize The default font's point size.
  * @param[in] fontSizeScale The font's size scale.
@@ -43,7 +44,8 @@ namespace Text
  * @param[out] fontPointSize The font's point size for the character.
  * @param[out] isDefaultFont Whether the font is a default one.
  */
-void MergeFontDescriptions(const Vector<FontDescriptionRun>&       fontDescriptions,
+void MergeFontDescriptions(const FontDescriptionRun*              fontDescriptionsBegin,
+                           const FontDescriptionRun*              fontDescriptionsEnd,
                            const TextAbstraction::FontDescription& defaultFontDescription,
                            TextAbstraction::PointSize26Dot6        defaultPointSize,
                            float                                   fontSizeScale,
