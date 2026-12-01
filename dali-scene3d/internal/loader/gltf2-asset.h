@@ -608,7 +608,7 @@ struct Animation : Named
 
     Ref<Accessor>       mInput;
     Ref<Accessor>       mOutput;
-    Interpolation::Type mInterpolation;
+    Interpolation::Type mInterpolation = Interpolation::LINEAR;
 
     //TODO: extras
     //TODO: extensions
