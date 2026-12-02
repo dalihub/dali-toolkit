@@ -111,14 +111,14 @@ OverlayHighlightMode AccessibilityHighlightOverlay::GetOverlayMode() const
   return mOverlayMode;
 }
 
-void AccessibilityHighlightOverlay::UpdateOverlay(Dali::Actor& activeHighlight)
+bool AccessibilityHighlightOverlay::UpdateOverlay(Dali::Actor& activeHighlight)
 {
   auto sceneView = FindParentSceneView(activeHighlight);
   if(!sceneView)
   {
     activeHighlight.SetProperty(Actor::Property::VISIBLE, true);
     DALI_LOG_INFO(gLogFilter, Debug::Verbose, "SceneView not found\n");
-    return;
+    return false;
   }
 
   if(!mOverlayActor.GetHandle())
@@ -130,6 +130,7 @@ void AccessibilityHighlightOverlay::UpdateOverlay(Dali::Actor& activeHighlight)
   {
     UpdateOverlayPosition(sceneView, activeHighlight);
   }
+  return true;
 }
 
 void AccessibilityHighlightOverlay::HideOverlay()
