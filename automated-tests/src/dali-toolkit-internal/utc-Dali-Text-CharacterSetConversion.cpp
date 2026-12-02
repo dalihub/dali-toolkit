@@ -16,6 +16,7 @@
  */
 
 #include <iostream>
+#include <memory>
 
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali-toolkit/dali-toolkit.h>
@@ -236,6 +237,82 @@ int UtcDaliTextCharacterSetConversionGetNumberOfUtf8Characters(void)
   }
 
   tet_result(TET_PASS);
+  END_TEST;
+}
+
+int UtcDaliTextCharacterSetConversionTruncatedOutputCapacity(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("Truncated UTF-8 counts must cover the unchanged conversion output");
+
+  // Include the legacy five- and six-byte sequences supported by this converter.
+  const std::string sequences[] = {
+    "\xC2\xA2",
+    "\xE2\x82\xAC",
+    "\xF0\x9F\x98\x81",
+    "\xF8\xA0\x80\x80\x80",
+    "\xFC\x84\x80\x80\x80\x80",
+  };
+  for(const auto& sequence : sequences)
+  {
+    for(uint32_t length = 1u; length < sequence.size(); ++length)
+    {
+      // No terminator or padding: the logical input ends at the allocation boundary.
+      std::unique_ptr<uint8_t[]> input(new uint8_t[length]);
+      for(uint32_t index = 0u; index < length; ++index)
+      {
+        input[index] = static_cast<uint8_t>(sequence[index]);
+      }
+      const uint32_t count = GetNumberOfUtf8Characters(input.get(), length);
+      DALI_TEST_EQUALS(count, length, TEST_LOCATION);
+
+      std::unique_ptr<uint32_t[]> output(new uint32_t[count]);
+      const uint32_t written = Utf8ToUtf32(input.get(), length, output.get());
+      DALI_TEST_EQUALS(written, count, TEST_LOCATION);
+      DALI_TEST_EQUALS(output[0u], 0x20u, TEST_LOCATION);
+      for(uint32_t index = 1u; index < written; ++index)
+      {
+        // Preserve the existing treatment of standalone continuation bytes.
+        DALI_TEST_EQUALS(output[index], static_cast<uint32_t>(input[index]), TEST_LOCATION);
+      }
+    }
+  }
+  END_TEST;
+}
+
+int UtcDaliTextCharacterSetConversionOutputCapacity(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("UTF-8 count remains an output bound for mixed text, CRLF and unsupported bytes");
+
+  struct TestData
+  {
+    std::string text;
+    uint32_t    count;
+    uint32_t    written;
+  };
+  const TestData data[] = {
+    {"", 0u, 0u},
+    {"ASCII", 5u, 5u},
+    {"\r\n", 2u, 1u},
+    {"\r\r\n\n", 4u, 3u},
+    {"\xFE\xFF", 2u, 2u},
+    {"\xE2\xC2", 2u, 2u},
+    {"A\r\n\xE2\x82", 5u, 4u},
+    {"A\r\n\xFE\xFF\xF0\x9F\x98", 8u, 7u},
+    {"A\xC2\xA2\xE2\x82\xAC\xF0\x9F\x98\x81\r\n", 6u, 5u},
+    {std::string("A\0B", 3u), 3u, 3u},
+  };
+  for(const auto& test : data)
+  {
+    const auto*    input = reinterpret_cast<const uint8_t*>(test.text.data());
+    const uint32_t count = GetNumberOfUtf8Characters(input, test.text.size());
+    DALI_TEST_EQUALS(count, test.count, TEST_LOCATION);
+    std::unique_ptr<uint32_t[]> output(new uint32_t[count]);
+    const uint32_t written = Utf8ToUtf32(input, test.text.size(), output.get());
+    DALI_TEST_EQUALS(written, test.written, TEST_LOCATION);
+    DALI_TEST_CHECK(written <= count);
+  }
   END_TEST;
 }
 

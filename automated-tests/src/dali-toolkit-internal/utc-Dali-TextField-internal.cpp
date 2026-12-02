@@ -20,6 +20,7 @@
 
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali-toolkit/dali-toolkit.h>
+#include <dali-toolkit/public-api/controls/text-controls/hidden-input-properties.h>
 #include <dali/devel-api/actors/actor-devel.h>
 
 #include <dali-toolkit/internal/controls/text-controls/text-field-impl.h>
@@ -1427,5 +1428,33 @@ int UtcDaliTextFieldImeInputAfterFocusGain(void)
   application.SendNotification();
   application.Render();
 
+  END_TEST;
+}
+
+int UtcDaliTextFieldHiddenInputRefreshesTextAnalysis(void)
+{
+  ToolkitTestApplication application;
+  TextField field = TextField::New();
+  field.SetProperty(Actor::Property::SIZE, Vector2(360.0f, 60.0f));
+  application.GetScene().Add(field);
+  auto controller = GetImpl(field).GetTextController();
+  auto& impl = Controller::Impl::GetImplementation(*controller);
+  controller->SetText("한글 test");
+  application.SendNotification();
+  application.Render();
+
+  constexpr auto required = Controller::GET_LINE_BREAKS | Controller::GET_SCRIPTS |
+                            Controller::VALIDATE_FONTS | Controller::SHAPE_TEXT;
+  const int modes[] = {HiddenInput::Mode::HIDE_ALL, HiddenInput::Mode::HIDE_NONE};
+  for(int mode : modes)
+  {
+    Property::Map options;
+    options.Insert(HiddenInput::Property::MODE, mode);
+    controller->SetHiddenInputOption(options);
+    DALI_TEST_EQUALS(static_cast<int>(impl.mOperationsPending & required), required, TEST_LOCATION);
+    application.SendNotification();
+    application.Render();
+  }
+  DALI_TEST_EQUALS(field.GetProperty<Dali::String>(TextField::Property::TEXT), Dali::String("한글 test"), TEST_LOCATION);
   END_TEST;
 }

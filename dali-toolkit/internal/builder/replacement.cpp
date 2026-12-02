@@ -22,6 +22,8 @@
 #include <dali/devel-api/object/property-devel.h>
 #include <dali/devel-api/object/property-value-devel.h>
 #include <dali/integration-api/string-utils.h>
+#include <algorithm>
+#include <vector>
 
 using Dali::Integration::ToDaliString;
 using Dali::Integration::ToStdString;
@@ -59,7 +61,7 @@ std::size_t FirstUnescapedChar(const std::string& initialValue, const std::size_
     {
       if('\\' == initialValue.at(pos - 1))
       {
-        pos = initialValue.find(c, pos);
+        pos = initialValue.find(c, pos + 1u);
       }
       else
       {
@@ -100,59 +102,77 @@ bool GetSubstitutionPosition(const std::string& initialValue, std::size_t& start
   return true;
 }
 
-bool ResolvePartialReplacement(const std::string& initialValue, Property::Value& out, const Property::Map& overrideMap, const Property::Map& defaultMap)
+OptionalString ResolvePartialReplacement(const std::string& initialValue, const Property::Map& overrideMap, const Property::Map& defaultMap)
 {
-  if(initialValue.size() >= 2)
+  struct Expansion
   {
-    // eg '{"constants": { "IMAGE_DIR": "/share/images" },
-    //      ...
-    //        "filename":"{IMAGE_DIR}/theme/header.png",
-    //
-    std::size_t startPos = 0;
-    std::size_t size     = std::string::npos;
+    const Property::Value* value;
+    std::size_t            end;
+  };
 
-    if(!GetSubstitutionPosition(initialValue, startPos, size))
+  constexpr std::size_t maxSubstitutions = 4096u;
+  constexpr std::size_t maxExpandedBytes = 1024u * 1024u;
+  std::size_t            substitutions   = 0u;
+  std::string            resolved        = initialValue;
+  std::vector<Expansion> activeExpansions;
+  while(resolved.size() >= 2u)
+  {
+    std::size_t start = 0u;
+    std::size_t size  = 0u;
+    if(!GetSubstitutionPosition(resolved, start, size))
     {
-      out = Property::Value(ToDaliString(initialValue));
-      return true;
+      return resolved;
     }
-    else
+    DALI_ASSERT_ALWAYS(start > 0u && size > 0u);
+
+    const std::string name = resolved.substr(start, size);
+    const auto* value      = FindReplacement(name, overrideMap, defaultMap);
+    if(!value)
     {
-      DALI_ASSERT_ALWAYS((startPos > 0u && size > 0u) && "Replacement keyword getter have some problem!\n");
-
-      const std::string str(initialValue.substr(startPos, size));
-
-      const Property::Value* value = FindReplacement(str, overrideMap, defaultMap);
-
-      if(!value)
-      {
-        DALI_SCRIPT_WARNING("Cannot find replacement for '%s'\n", str.c_str());
-      }
-      else
-      {
-        if(Property::STRING != value->GetType())
-        {
-          DALI_SCRIPT_WARNING("Cannot replace substring in non string property type='%s'. Initial value '%s'\n",
-                              PropertyTypes::GetName(out.GetType()),
-                              initialValue.c_str());
-        }
-        else
-        {
-          Dali::String valueString;
-          value->Get(valueString);
-          std::string newString =
-            initialValue.substr(0, startPos - 1) +
-            ToStdString(valueString) +
-            initialValue.substr(startPos + size + 1);
-
-          return ResolvePartialReplacement(newString, out, overrideMap, defaultMap);
-        }
-      }
+      // An include file may define this constant later.
+      DALI_SCRIPT_WARNING("Cannot find replacement for '%s'\n", name.c_str());
+      return initialValue;
     }
+    if(value->GetType() != Property::STRING)
+    {
+      DALI_SCRIPT_WARNING("Cannot replace substring in non string property type='%s'. Initial value '%s'\n",
+                          PropertyTypes::GetName(value->GetType()), resolved.c_str());
+      return initialValue;
+    }
+
+    const std::size_t begin = start - 1u;
+    const std::size_t end   = start + size + 1u;
+    while(!activeExpansions.empty() && begin >= activeExpansions.back().end)
+    {
+      activeExpansions.pop_back();
+    }
+    if(std::any_of(activeExpansions.begin(), activeExpansions.end(), [value](const Expansion& expansion)
+    {
+      return expansion.value == value;
+    }))
+    {
+      DALI_SCRIPT_WARNING("Cyclic replacement for '%s'\n", name.c_str());
+      return {};
+    }
+
+    const std::string replacement = ToStdString(value->Get<Dali::String>());
+    const std::size_t retained = resolved.size() - (end - begin);
+    if(substitutions == maxSubstitutions || retained > maxExpandedBytes || replacement.size() > maxExpandedBytes - retained)
+    {
+      DALI_SCRIPT_WARNING("Builder string expansion limit reached for '%s'\n", name.c_str());
+      return {};
+    }
+    ++substitutions;
+    resolved.replace(begin, end - begin, replacement);
+    const std::size_t replacementEnd = begin + replacement.size();
+    for(auto& expansion : activeExpansions)
+    {
+      expansion.end = replacementEnd + (expansion.end > end ? expansion.end - end : 0u);
+    }
+    activeExpansions.push_back({value, replacementEnd});
   }
 
-  // if we get here we failed
-  return false;
+  return initialValue;
 }
 
 } // namespace
@@ -274,37 +294,15 @@ OptionalFloat Replacement::IsFloat(const TreeNode& node) const
 
 OptionalString Replacement::IsString(const TreeNode& node) const
 {
-  OptionalString ret;
-
   DALI_ASSERT_DEBUG(mOverrideMap && "missing map");
   DALI_ASSERT_DEBUG(mDefaultMap && "missing map");
 
-  if(node.HasSubstitution() && ((*mOverrideMap).Count() || (*mDefaultMap).Count()))
+  auto value = ::IsString(node);
+  if(value && node.HasSubstitution() && (mOverrideMap->Count() || mDefaultMap->Count()))
   {
-    if(OptionalString v = ::IsString(node))
-    {
-      Property::Value value;
-      if(ResolvePartialReplacement(*v, value, *mOverrideMap, *mDefaultMap))
-      {
-        if(Property::STRING == value.GetType())
-        {
-          ret = ToStdString(value.Get<Dali::String>());
-#if defined(DEBUG_ENABLED)
-          DALI_SCRIPT_VERBOSE("  Resolved substring replacement for '%s' => '%s'\n", (*v).c_str(), (*ret).c_str());
-#endif
-        }
-      }
-      else
-      {
-        ret = v; // sets the unexpanded. Expansion may occur later in processing with include files
-      }
-    }
+    return ResolvePartialReplacement(*value, *mOverrideMap, *mDefaultMap);
   }
-  else
-  {
-    ret = ::IsString(node);
-  }
-  return ret;
+  return value;
 }
 
 OptionalInteger Replacement::IsInteger(const TreeNode& node) const

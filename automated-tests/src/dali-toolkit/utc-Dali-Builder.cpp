@@ -2494,3 +2494,37 @@ int UtcDaliBase64DecodingFromString(void)
 
   END_TEST;
 }
+
+int UtcDaliBuilderAnimationSkipsMissingValue(void)
+{
+  ToolkitTestApplication application;
+  Builder builder = Builder::New();
+  builder.LoadFromString(R"({
+    "stage":[{"type":"Actor","name":"target"}],
+    "animations":{"move":{"duration":1,"properties":[
+      {"actor":"target","property":"size","timePeriod":{"delay":0,"duration":1}},
+      {"actor":"target","property":"position","value":[4,5,0],"timePeriod":{"delay":0,"duration":1}}
+    ]}}
+  })");
+  Layer root = application.GetScene().GetRootLayer();
+  builder.AddActors(root);
+  Actor target = root.FindChildByName("target");
+  DALI_TEST_CHECK(target);
+  Animation animation = builder.CreateAnimation("move");
+  DALI_TEST_CHECK(animation);
+  animation.Play();
+  application.SendNotification();
+  application.Render(1100);
+  DALI_TEST_EQUALS(target.GetCurrentProperty<Vector3>(Actor::Property::POSITION), Vector3(4, 5, 0), 0.001f, TEST_LOCATION);
+  END_TEST;
+}
+
+int UtcDaliBuilderSkipsIncludeAfterExpansionLimit(void)
+{
+  ToolkitTestApplication application;
+  Builder builder = Builder::New();
+  builder.AddConstant("large", Dali::String(std::string(1024u * 1024u, 'x').c_str()));
+  builder.LoadFromString(R"({"includes":["{large}.json"],"constants":{"loaded":true}})");
+  DALI_TEST_CHECK(builder.GetConstant("loaded").Get<bool>());
+  END_TEST;
+}

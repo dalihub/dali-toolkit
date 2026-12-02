@@ -289,6 +289,10 @@ int b3QuantizedBvh::calcSplittingAxis(int startIndex, int endIndex)
 
 void b3QuantizedBvh::reportAabbOverlappingNodex(b3NodeOverlapCallback* nodeCallback, const b3Vector3& aabbMin, const b3Vector3& aabbMax) const
 {
+	if (m_curNodeIndex <= 0 || m_curNodeIndex >
+		(m_useQuantization ? m_quantizedContiguousNodes.size() : m_contiguousNodes.size()))
+		return;
+
 	//either choose recursive traversal (walkTree) or stackless (walkStacklessTree)
 
 	if (m_useQuantization)
@@ -411,12 +415,15 @@ void b3QuantizedBvh::walkRecursiveQuantizedTreeAgainstQueryAabb(const b3Quantize
 		}
 		else
 		{
-			//process left and right children
+			const auto remaining = m_curNodeIndex - (currentNode - &m_quantizedContiguousNodes[0]);
+			if (remaining < 3)
+				return;
 			const b3QuantizedBvhNode* leftChildNode = currentNode + 1;
+			const auto leftSize = leftChildNode->isLeafNode() ? 1LL : -static_cast<long long>(leftChildNode->m_escapeIndexOrTriangleIndex);
+			if (leftSize < 1 || leftSize >= remaining - 1)
+				return;
 			walkRecursiveQuantizedTreeAgainstQueryAabb(leftChildNode, nodeCallback, quantizedQueryAabbMin, quantizedQueryAabbMax);
-
-			const b3QuantizedBvhNode* rightChildNode = leftChildNode->isLeafNode() ? leftChildNode + 1 : leftChildNode + leftChildNode->getEscapeIndex();
-			walkRecursiveQuantizedTreeAgainstQueryAabb(rightChildNode, nodeCallback, quantizedQueryAabbMin, quantizedQueryAabbMax);
+			walkRecursiveQuantizedTreeAgainstQueryAabb(leftChildNode + leftSize, nodeCallback, quantizedQueryAabbMin, quantizedQueryAabbMax);
 		}
 	}
 }
@@ -710,6 +717,9 @@ void b3QuantizedBvh::walkStacklessQuantizedTreeCacheFriendly(b3NodeOverlapCallba
 	for (i = 0; i < this->m_SubtreeHeaders.size(); i++)
 	{
 		const b3BvhSubtreeInfo& subtree = m_SubtreeHeaders[i];
+		if (subtree.m_rootNodeIndex < 0 || subtree.m_rootNodeIndex >= m_curNodeIndex ||
+			subtree.m_subtreeSize <= 0 || subtree.m_subtreeSize > m_curNodeIndex - subtree.m_rootNodeIndex)
+			continue;
 
 		//PCK: unsigned instead of bool
 		unsigned overlap = b3TestQuantizedAabbAgainstQuantizedAabb(quantizedQueryAabbMin, quantizedQueryAabbMax, subtree.m_quantizedAabbMin, subtree.m_quantizedAabbMax);
@@ -729,6 +739,10 @@ void b3QuantizedBvh::reportRayOverlappingNodex(b3NodeOverlapCallback* nodeCallba
 
 void b3QuantizedBvh::reportBoxCastOverlappingNodex(b3NodeOverlapCallback* nodeCallback, const b3Vector3& raySource, const b3Vector3& rayTarget, const b3Vector3& aabbMin, const b3Vector3& aabbMax) const
 {
+	if (m_curNodeIndex <= 0 || m_curNodeIndex >
+		(m_useQuantization ? m_quantizedContiguousNodes.size() : m_contiguousNodes.size()))
+		return;
+
 	//always use stackless
 
 	if (m_useQuantization)
@@ -993,7 +1007,7 @@ bool b3QuantizedBvh::serialize(void* o_alignedDataBuffer, unsigned /*i_dataBuffe
 
 b3QuantizedBvh* b3QuantizedBvh::deSerializeInPlace(void* i_alignedDataBuffer, unsigned int i_dataBufferSize, bool i_swapEndian)
 {
-	if (i_alignedDataBuffer == NULL)  // || (((unsigned)i_alignedDataBuffer & BVH_ALIGNMENT_MASK) != 0))
+	if (i_alignedDataBuffer == NULL || i_dataBufferSize < sizeof(b3QuantizedBvh))
 	{
 		return NULL;
 	}
@@ -1011,10 +1025,12 @@ b3QuantizedBvh* b3QuantizedBvh::deSerializeInPlace(void* i_alignedDataBuffer, un
 		bvh->m_subtreeHeaderCount = static_cast<int>(b3SwapEndian(bvh->m_subtreeHeaderCount));
 	}
 
-	unsigned int calculatedBufSize = bvh->calculateSerializeBufferSize();
-	b3Assert(calculatedBufSize <= i_dataBufferSize);
-
-	if (calculatedBufSize > i_dataBufferSize)
+	const size_t available = i_dataBufferSize - sizeof(b3QuantizedBvh);
+	const size_t nodeSize = bvh->m_useQuantization ? sizeof(b3QuantizedBvhNode) : sizeof(b3OptimizedBvhNode);
+	if (bvh->m_curNodeIndex < 0 || bvh->m_subtreeHeaderCount < 0 ||
+		static_cast<size_t>(bvh->m_curNodeIndex) > available / nodeSize ||
+		static_cast<size_t>(bvh->m_subtreeHeaderCount) >
+			(available - static_cast<size_t>(bvh->m_curNodeIndex) * nodeSize) / sizeof(b3BvhSubtreeInfo))
 	{
 		return NULL;
 	}
@@ -1093,6 +1109,14 @@ b3QuantizedBvh* b3QuantizedBvh::deSerializeInPlace(void* i_alignedDataBuffer, un
 		}
 	}
 
+	for (int i = 0; i < bvh->m_SubtreeHeaders.size(); ++i)
+	{
+		const auto& subtree = bvh->m_SubtreeHeaders[i];
+		if (subtree.m_rootNodeIndex < 0 || subtree.m_rootNodeIndex >= nodeCount ||
+			subtree.m_subtreeSize <= 0 || subtree.m_subtreeSize > nodeCount - subtree.m_rootNodeIndex)
+			return NULL;
+	}
+
 	return bvh;
 }
 
@@ -1106,6 +1130,17 @@ b3QuantizedBvh::b3QuantizedBvh(b3QuantizedBvh& self, bool /* ownsMemory */) : m_
 
 void b3QuantizedBvh::deSerializeFloat(struct b3QuantizedBvhFloatData& quantizedBvhFloatData)
 {
+	const auto& data = quantizedBvhFloatData;
+	if (data.m_curNodeIndex < 0 || data.m_numContiguousLeafNodes < 0 ||
+		data.m_numQuantizedContiguousNodes < 0 || data.m_numSubtreeHeaders < 0 ||
+		data.m_curNodeIndex > (data.m_useQuantization ? data.m_numQuantizedContiguousNodes : data.m_numContiguousLeafNodes) ||
+		(data.m_numContiguousLeafNodes && !data.m_contiguousNodesPtr) ||
+		(data.m_numQuantizedContiguousNodes && !data.m_quantizedContiguousNodesPtr) ||
+		(data.m_numSubtreeHeaders && !data.m_subTreeInfoPtr))
+	{
+		m_curNodeIndex = 0;
+		return;
+	}
 	m_bvhAabbMax.deSerializeFloat(quantizedBvhFloatData.m_bvhAabbMax);
 	m_bvhAabbMin.deSerializeFloat(quantizedBvhFloatData.m_bvhAabbMin);
 	m_bvhQuantization.deSerializeFloat(quantizedBvhFloatData.m_bvhQuantization);
@@ -1177,6 +1212,17 @@ void b3QuantizedBvh::deSerializeFloat(struct b3QuantizedBvhFloatData& quantizedB
 
 void b3QuantizedBvh::deSerializeDouble(struct b3QuantizedBvhDoubleData& quantizedBvhDoubleData)
 {
+	const auto& data = quantizedBvhDoubleData;
+	if (data.m_curNodeIndex < 0 || data.m_numContiguousLeafNodes < 0 ||
+		data.m_numQuantizedContiguousNodes < 0 || data.m_numSubtreeHeaders < 0 ||
+		data.m_curNodeIndex > (data.m_useQuantization ? data.m_numQuantizedContiguousNodes : data.m_numContiguousLeafNodes) ||
+		(data.m_numContiguousLeafNodes && !data.m_contiguousNodesPtr) ||
+		(data.m_numQuantizedContiguousNodes && !data.m_quantizedContiguousNodesPtr) ||
+		(data.m_numSubtreeHeaders && !data.m_subTreeInfoPtr))
+	{
+		m_curNodeIndex = 0;
+		return;
+	}
 	m_bvhAabbMax.deSerializeDouble(quantizedBvhDoubleData.m_bvhAabbMax);
 	m_bvhAabbMin.deSerializeDouble(quantizedBvhDoubleData.m_bvhAabbMin);
 	m_bvhQuantization.deSerializeDouble(quantizedBvhDoubleData.m_bvhQuantization);

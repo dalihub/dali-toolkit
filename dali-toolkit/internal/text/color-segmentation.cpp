@@ -97,7 +97,8 @@ void SetColorSegmentationInfo(const Vector<ColorRun>&   colorRuns,
   {
     const ColorRun& colorRun = *it;
 
-    if((startCharacterIndex < colorRun.characterRun.characterIndex + colorRun.characterRun.numberOfCharacters) &&
+    if((colorRun.characterRun.characterIndex < charactersToGlyph.Count()) &&
+       (startCharacterIndex < colorRun.characterRun.characterIndex + colorRun.characterRun.numberOfCharacters) &&
        (colorRun.characterRun.characterIndex < startCharacterIndex + numberOfCharacters))
     {
       if(0u < colorRun.characterRun.numberOfCharacters)
@@ -106,7 +107,8 @@ void SetColorSegmentationInfo(const Vector<ColorRun>&   colorRuns,
         const ColorIndex colorIndex = FindColor(colors, colorRun.color);
 
         // Get the index to the last character of the run.
-        const CharacterIndex lastIndex = colorRun.characterRun.characterIndex + colorRun.characterRun.numberOfCharacters - 1u;
+        const CharacterIndex lastIndex = Min(colorRun.characterRun.characterIndex + colorRun.characterRun.numberOfCharacters - 1u,
+                                             static_cast<CharacterIndex>(charactersToGlyph.Count() - 1u));
 
         const GlyphIndex glyphIndex = Max(startGlyphIndex, *(charactersToGlyphBuffer + colorRun.characterRun.characterIndex)) - startGlyphIndex;
         // Get the number of glyphs of the run.

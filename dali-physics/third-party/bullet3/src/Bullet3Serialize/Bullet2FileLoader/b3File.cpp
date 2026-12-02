@@ -19,6 +19,7 @@ subject to the following restrictions:
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
+#include <limits.h>
 #include "b3Defines.h"
 #include "Bullet3Serialize/Bullet2FileLoader/b3Serializer.h"
 #include "Bullet3Common/b3AlignedAllocator.h"
@@ -31,10 +32,8 @@ using namespace bParse;
 
 const char *getCleanName(const char *memName, char *buffer)
 {
-	int slen = strlen(memName);
-	assert(slen < MAX_STRLEN);
-	slen = b3Min(slen, MAX_STRLEN);
-	for (int i = 0; i < slen; i++)
+	const size_t slen = b3Min(strlen(memName), size_t(MAX_STRLEN - 1));
+	for (size_t i = 0; i < slen; i++)
 	{
 		if (memName[i] == ']' || memName[i] == '[')
 		{
@@ -68,17 +67,17 @@ bFile::bFile(const char *filename, const char headerString[7])
 	FILE *fp = fopen(filename, "rb");
 	if (fp)
 	{
-		fseek(fp, 0L, SEEK_END);
-		mFileLen = ftell(fp);
-		fseek(fp, 0L, SEEK_SET);
-
-		mFileBuffer = (char *)malloc(mFileLen + 1);
-		int bytesRead;
-		bytesRead = fread(mFileBuffer, mFileLen, 1, fp);
-
+		if (fseek(fp, 0L, SEEK_END) == 0)
+		{
+			const long length = ftell(fp);
+			if (length >= B3_SIZEOFBLENDERHEADER && length <= INT_MAX && fseek(fp, 0L, SEEK_SET) == 0)
+			{
+				mFileBuffer = static_cast<char *>(malloc(static_cast<size_t>(length)));
+				if (mFileBuffer && fread(mFileBuffer, 1, length, fp) == static_cast<size_t>(length))
+					mFileLen = static_cast<int>(length);
+			}
+		}
 		fclose(fp);
-
-		//
 		parseHeader();
 	}
 }
@@ -120,7 +119,7 @@ bFile::~bFile()
 // ----------------------------------------------------- //
 void bFile::parseHeader()
 {
-	if (!mFileLen || !mFileBuffer)
+	if (mFileLen < B3_SIZEOFBLENDERHEADER || !mFileBuffer)
 		return;
 
 	char *blenderBuf = mFileBuffer;
@@ -188,7 +187,7 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 	dna.oldPtr = 0;
 
 	char *tempBuffer = blenderData;
-	for (int i = 0; i < mFileLen; i++)
+	for (int i = 0; i <= mFileLen - 4; i++)
 	{
 		// looking for the data's starting position
 		// and the start of SDNA decls
@@ -201,7 +200,7 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 			// read the DNA1 block and extract SDNA
 			if (getNextBlock(&dna, tempBuffer, mFlags) > 0)
 			{
-				if (strncmp((tempBuffer + ChunkUtils::getOffset(mFlags)), "SDNANAME", 8) == 0)
+				if (dna.len >= 8 && memcmp(tempBuffer + ChunkUtils::getOffset(mFlags), "SDNANAME", 8) == 0)
 					dna.oldPtr = (tempBuffer + ChunkUtils::getOffset(mFlags));
 				else
 					dna.oldPtr = 0;
@@ -212,7 +211,7 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 		// Some Bullet files are missing the DNA1 block
 		// In Blender it's DNA1 + ChunkUtils::getOffset() + SDNA + NAME
 		// In Bullet tests its SDNA + NAME
-		else if (strncmp(tempBuffer, "SDNANAME", 8) == 0)
+		else if (!dna.oldPtr && mFileLen - i >= 8 && memcmp(tempBuffer, "SDNANAME", 8) == 0)
 		{
 			dna.oldPtr = blenderData + i;
 			dna.len = mFileLen - i;
@@ -235,6 +234,11 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 
 	///mFileDNA->init will convert part of DNA file endianness to current CPU endianness if necessary
 	mFileDNA->init((char *)dna.oldPtr, dna.len, (mFlags & FD_ENDIAN_SWAP) != 0);
+	if (!mFileDNA->getNumStructs() || mFileDNA->getPointerSize() != ((mFlags & FD_FILE_64) ? 8 : 4))
+	{
+		mFlags &= ~FD_OK;
+		return;
+	}
 
 	if (mVersion == 276)
 	{
@@ -260,6 +264,11 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 	littleEndian = ((char *)&littleEndian)[0];
 
 	mMemoryDNA->init(memDna, memDnaLength, littleEndian == 0);
+	if (!mMemoryDNA->getNumStructs() || mMemoryDNA->getPointerSize() != sizeof(void *))
+	{
+		mFlags &= ~FD_OK;
+		return;
+	}
 
 	///@todo we need a better version check, add version/sub version info from FileGlobal into memory DNA/header files
 	if (mMemoryDNA->getNumNames() != mFileDNA->getNumNames())
@@ -277,6 +286,8 @@ void bFile::parseInternal(int verboseMode, char *memDna, int memDnaLength)
 	mFileDNA->initCmpFlags(mMemoryDNA);
 
 	parseData();
+	if (!ok())
+		return;
 
 	resolvePointers(verboseMode);
 
@@ -289,17 +300,9 @@ void bFile::swap(char *head, bChunkInd &dataChunk, bool ignoreEndianFlag)
 	char *data = head;
 	short *strc = mFileDNA->getStruct(dataChunk.dna_nr);
 
-	const char s[] = "SoftBodyMaterialData";
-	int szs = sizeof(s);
-	if (strncmp((char *)&dataChunk.code, "ARAY", 4) == 0)
-	{
-		short *oldStruct = mFileDNA->getStruct(dataChunk.dna_nr);
-		char *oldType = mFileDNA->getType(oldStruct[0]);
-		if (strncmp(oldType, s, szs) == 0)
-		{
-			return;
-		}
-	}
+	// These chunks store material references, which use the serialized pointer encoding.
+	if (isSoftBodyMaterialPointerArray(dataChunk))
+		return;
 
 	int len = mFileDNA->getLength(strc[0]);
 
@@ -358,11 +361,12 @@ void bFile::swapLen(char *dataPtr)
 	}
 }
 
-void bFile::swapDNA(char *ptr)
+bool bFile::swapDNA(char *data, int length)
 {
-	bool swap = ((mFlags & FD_ENDIAN_SWAP) != 0);
+	const bool swap = (mFlags & FD_ENDIAN_SWAP) != 0;
+	if (!bDNA::validateBuffer(data, length, swap))
+		return false;
 
-	char *data = &ptr[20];
 	//	void bDNA::init(char *data, int len, bool swap)
 	int *intPtr = 0;
 	short *shtPtr = 0;
@@ -485,7 +489,7 @@ void bFile::swapDNA(char *ptr)
 	{
 		//if (swap)
 		{
-			int len = shtPtr[1];
+			const int len = swap ? ChunkUtils::swapShort(shtPtr[1]) : shtPtr[1];
 
 			shtPtr[0] = ChunkUtils::swapShort(shtPtr[0]);
 			shtPtr[1] = ChunkUtils::swapShort(shtPtr[1]);
@@ -501,6 +505,7 @@ void bFile::swapDNA(char *ptr)
 		//		else
 		//			shtPtr+= (2*shtPtr[1])+2;
 	}
+	return true;
 }
 
 void bFile::writeFile(const char *fileName)
@@ -510,88 +515,88 @@ void bFile::writeFile(const char *fileName)
 	fclose(f);
 }
 
+bool bFile::isSoftBodyMaterialPointerArray(const bChunkInd &chunk)
+{
+	if (chunk.code != B3_ARRAY_CODE || chunk.dna_nr < 0 || chunk.dna_nr >= mFileDNA->getNumStructs())
+		return false;
+	const short *strc = mFileDNA->getStruct(chunk.dna_nr);
+	// The writer tags the reference array with the pointed-to type, not its element width.
+	return strcmp(mFileDNA->getType(strc[0]), "SoftBodyMaterialData") == 0;
+}
+
+bool bFile::hasCompleteRecords(const bChunkInd &chunk)
+{
+	if (chunk.dna_nr < 0 || chunk.dna_nr >= mFileDNA->getNumStructs())
+		return false;
+	if (isSoftBodyMaterialPointerArray(chunk))
+	{
+		const int pointerSize = mFileDNA->getPointerSize();
+		return pointerSize > 0 && chunk.nr >= 0 && chunk.len % pointerSize == 0 &&
+			   chunk.nr == chunk.len / pointerSize;
+	}
+	const int width = mFileDNA->getLength(mFileDNA->getStruct(chunk.dna_nr)[0]);
+	return width > 0 && chunk.nr >= 0 && chunk.nr <= chunk.len / width;
+}
+
 void bFile::preSwap()
 {
-	//const bool brokenDNA = (mFlags&FD_BROKEN_DNA)!=0;
-	//FD_ENDIAN_SWAP
-	//byte 8 determines the endianness of the file, little (v) versus big (V)
-	int littleEndian = 1;
-	littleEndian = ((char *)&littleEndian)[0];
+	if (!ok() || !mFileDNA)
+		return;
 
-	if (mFileBuffer[8] == 'V')
+	const int offset = ChunkUtils::getOffset(mFlags);
+	char *data = mFileBuffer + B3_SIZEOFBLENDERHEADER;
+	const char *const end = mFileBuffer + mFileLen;
+	while (data < end)
 	{
-		mFileBuffer[8] = 'v';
-	}
-	else
-	{
-		mFileBuffer[8] = 'V';
-	}
-
-	mDataStart = 12;
-
-	char *dataPtr = mFileBuffer + mDataStart;
-
-	bChunkInd dataChunk;
-	dataChunk.code = 0;
-	bool ignoreEndianFlag = true;
-
-	//we always want to swap here
-
-	int seek = getNextBlock(&dataChunk, dataPtr, mFlags);
-	//dataPtr += ChunkUtils::getOffset(mFlags);
-	char *dataPtrHead = 0;
-
-	while (1)
-	{
-		// one behind
-		if (dataChunk.code == B3_SDNA || dataChunk.code == B3_DNA1 || dataChunk.code == B3_TYPE || dataChunk.code == B3_TLEN || dataChunk.code == B3_STRC)
+		if (end - data >= 8 && memcmp(data, "SDNANAME", 8) == 0)
 		{
-			swapDNA(dataPtr);
-			break;
+			if (!swapDNA(data, static_cast<int>(end - data)))
+				break;
 		}
 		else
 		{
-			//if (dataChunk.code == DNA1) break;
-			dataPtrHead = dataPtr + ChunkUtils::getOffset(mFlags);
-
-			swapLen(dataPtr);
-			if (dataChunk.dna_nr >= 0)
+			bChunkInd chunk = {};
+			const int seek = getNextBlock(&chunk, data, mFlags);
+			if (seek < 0)
+				break;
+			if (chunk.code == B3_DNA1)
 			{
-				swap(dataPtrHead, dataChunk, ignoreEndianFlag);
+				if (!swapDNA(data + offset, chunk.len))
+					break;
+				swapLen(data);
 			}
 			else
 			{
-				//printf("unknown chunk\n");
+				if (chunk.dna_nr >= 0 && !hasCompleteRecords(chunk))
+					break;
+				swapLen(data);
+				if (chunk.dna_nr >= 0)
+					swap(data + offset, chunk, true);
+				data += seek;
+				continue;
 			}
 		}
 
-		// next please!
-		dataPtr += seek;
-
-		seek = getNextBlock(&dataChunk, dataPtr, mFlags);
-		if (seek < 0)
-			break;
+		mFileBuffer[8] = (mFileBuffer[8] == 'V') ? 'v' : 'V';
+		mFlags ^= FD_ENDIAN_SWAP;
+		return;
 	}
-
-	if (mFlags & FD_ENDIAN_SWAP)
-	{
-		mFlags &= ~FD_ENDIAN_SWAP;
-	}
-	else
-	{
-		mFlags |= FD_ENDIAN_SWAP;
-	}
+	mFlags &= ~FD_OK;
 }
 
 // ----------------------------------------------------- //
 char *bFile::readStruct(char *head, bChunkInd &dataChunk)
 {
-	bool ignoreEndianFlag = false;
+	if (!hasCompleteRecords(dataChunk))
+	{
+		mFlags &= ~FD_OK;
+		return 0;
+	}
 
 	if (mFlags & FD_ENDIAN_SWAP)
-		swap(head, dataChunk, ignoreEndianFlag);
+		swap(head, dataChunk, false);
 
-	if (!mFileDNA->flagEqual(dataChunk.dna_nr))
+	if (!isSoftBodyMaterialPointerArray(dataChunk) && !mFileDNA->flagEqual(dataChunk.dna_nr))
 	{
 		// Ouch! need to rebuild the struct
 		short *oldStruct, *curStruct;
@@ -611,9 +616,13 @@ char *bFile::readStruct(char *head, bChunkInd &dataChunk)
 			}
 			if ((strcmp(oldType, "b3ShortIntIndexData") == 0))
 			{
-				int allocLen = 2;
-				char *dataAlloc = new char[(dataChunk.nr * allocLen) + 1];
-				memset(dataAlloc, 0, (dataChunk.nr * allocLen) + 1);
+				if (dataChunk.nr > dataChunk.len / static_cast<int>(sizeof(short)))
+				{
+					mFlags &= ~FD_OK;
+					return 0;
+				}
+				const size_t bytes = static_cast<size_t>(dataChunk.nr) * sizeof(short);
+				char *dataAlloc = new char[bytes + 1]();
 				short *dest = (short *)dataAlloc;
 				const short *src = (short *)head;
 				for (int i = 0; i < dataChunk.nr; i++)
@@ -649,9 +658,13 @@ char *bFile::readStruct(char *head, bChunkInd &dataChunk)
 
 				// numBlocks * length
 
-				int allocLen = (curLen);
-				char *dataAlloc = new char[(dataChunk.nr * allocLen) + 1];
-				memset(dataAlloc, 0, (dataChunk.nr * allocLen));
+				if (curLen <= 0 || dataChunk.nr > (INT_MAX - 1) / curLen)
+				{
+					mFlags &= ~FD_OK;
+					return 0;
+				}
+				const size_t bytes = static_cast<size_t>(dataChunk.nr) * curLen;
+				char *dataAlloc = new char[bytes + 1]();
 
 				// track allocated
 				addDataBlock(dataAlloc);
@@ -687,8 +700,7 @@ char *bFile::readStruct(char *head, bChunkInd &dataChunk)
 #endif  //
 	}
 
-	char *dataAlloc = new char[(dataChunk.len) + 1];
-	memset(dataAlloc, 0, dataChunk.len + 1);
+	char *dataAlloc = new char[static_cast<size_t>(dataChunk.len) + 1]();
 
 	// track allocated
 	addDataBlock(dataAlloc);
@@ -717,7 +729,6 @@ void bFile::parseStruct(char *strcPtr, char *dtPtr, int old_dna, int new_dna, bo
 	char *memType, *memName, *cpc, *cpo;
 	short *fileStruct, *filePtrOld, *memoryStruct, *firstStruct;
 	int elementLength, size, revType, old_nr, new_nr, fpLen;
-	short firstStructType;
 
 	// File to memory lookup
 	memoryStruct = mMemoryDNA->getStruct(new_dna);
@@ -725,7 +736,6 @@ void bFile::parseStruct(char *strcPtr, char *dtPtr, int old_dna, int new_dna, bo
 	firstStruct = fileStruct;
 
 	filePtrOld = fileStruct;
-	firstStructType = mMemoryDNA->getStruct(0)[0];
 
 	// Get number of elements
 	elementLength = memoryStruct[1];
@@ -741,13 +751,13 @@ void bFile::parseStruct(char *strcPtr, char *dtPtr, int old_dna, int new_dna, bo
 		size = mMemoryDNA->getElementSize(memoryStruct[0], memoryStruct[1]);
 		revType = mMemoryDNA->getReverseType(memoryStruct[0]);
 
-		if (revType != -1 && memoryStruct[0] >= firstStructType && memName[0] != '*')
+		if (revType != -1 && !mMemoryDNA->isPointer(memoryStruct[1]))
 		{
 			cpo = getFileElement(firstStruct, memName, memType, dtPtr, &filePtrOld);
 			if (cpo)
 			{
 				int arrayLen = mFileDNA->getArraySizeNew(filePtrOld[1]);
-				old_nr = mFileDNA->getReverseType(memType);
+				old_nr = mFileDNA->getReverseType(filePtrOld[0]);
 				new_nr = revType;
 				fpLen = mFileDNA->getElementSize(filePtrOld[0], filePtrOld[1]);
 				if (arrayLen == 1)
@@ -774,13 +784,28 @@ void bFile::parseStruct(char *strcPtr, char *dtPtr, int old_dna, int new_dna, bo
 		}
 		else
 		{
-			getMatchingFileDNA(fileStruct, memName, memType, cpc, dtPtr, fixupPointers);
+			getMatchingFileDNA(fileStruct, memName, memType, size, cpc, dtPtr, fixupPointers);
 			cpc += size;
 		}
 	}
 }
 
 // ----------------------------------------------------- //
+static int primitiveWidth(const char *type)
+{
+	if (strcmp(type, "char") == 0)
+		return sizeof(char);
+	if (strcmp(type, "short") == 0 || strcmp(type, "ushort") == 0)
+		return sizeof(short);
+	if (strcmp(type, "int") == 0 || strcmp(type, "long") == 0)
+		return sizeof(int);
+	if (strcmp(type, "float") == 0)
+		return sizeof(float);
+	if (strcmp(type, "double") == 0)
+		return sizeof(double);
+	return -1;
+}
+
 static void getElement(int arrayLen, const char *cur, const char *old, char *oldPtr, char *curData)
 {
 #define b3GetEle(value, current, type, cast, size, ptr) \
@@ -851,61 +876,39 @@ void bFile::swapData(char *data, short type, int arraySize, bool ignoreEndianFla
 
 void bFile::safeSwapPtr(char *dst, const char *src)
 {
-	if (!src || !dst)
-		return;
-
-	int ptrFile = mFileDNA->getPointerSize();
-	int ptrMem = mMemoryDNA->getPointerSize();
+	const int ptrFile = mFileDNA->getPointerSize();
+	const int ptrMem = mMemoryDNA->getPointerSize();
 
 	if (ptrFile == ptrMem)
 	{
 		memcpy(dst, src, ptrMem);
 	}
-	else if (ptrMem == 4 && ptrFile == 8)
+	else if (ptrMem == 4)
 	{
-		b3PointerUid *oldPtr = (b3PointerUid *)src;
-		b3PointerUid *newPtr = (b3PointerUid *)dst;
-
-		if (oldPtr->m_uniqueIds[0] == oldPtr->m_uniqueIds[1])
+		b3PointerUid oldPtr;
+		memcpy(&oldPtr, src, 8);
+		int value = oldPtr.m_uniqueIds[0];
+		if (oldPtr.m_uniqueIds[0] != oldPtr.m_uniqueIds[1])
 		{
-			//Bullet stores the 32bit unique ID in both upper and lower part of 64bit pointers
-			//so it can be used to distinguish between .blend and .bullet
-			newPtr->m_uniqueIds[0] = oldPtr->m_uniqueIds[0];
-		}
-		else
-		{
-			//deal with pointers the Blender .blend style way, see
-			//readfile.c in the Blender source tree
-			b3Long64 longValue = *((b3Long64 *)src);
-			//endian swap for 64bit pointer otherwise truncation will fail due to trailing zeros
+			b3Long64 longValue;
+			memcpy(&longValue, src, sizeof(longValue));
 			if (mFlags & FD_ENDIAN_SWAP)
 				B3_SWITCH_LONGINT(longValue);
-			*((int *)dst) = (int)(longValue >> 3);
+			value = static_cast<int>(longValue >> 3);
 		}
-	}
-	else if (ptrMem == 8 && ptrFile == 4)
-	{
-		b3PointerUid *oldPtr = (b3PointerUid *)src;
-		b3PointerUid *newPtr = (b3PointerUid *)dst;
-		if (oldPtr->m_uniqueIds[0] == oldPtr->m_uniqueIds[1])
-		{
-			newPtr->m_uniqueIds[0] = oldPtr->m_uniqueIds[0];
-			newPtr->m_uniqueIds[1] = 0;
-		}
-		else
-		{
-			*((b3Long64 *)dst) = *((int *)src);
-		}
+		memcpy(dst, &value, sizeof(value));
 	}
 	else
 	{
-		printf("%d %d\n", ptrFile, ptrMem);
-		assert(0 && "Invalid pointer len");
+		unsigned int value;
+		memcpy(&value, src, sizeof(value));
+		const b3Long64 wideValue = value;
+		memcpy(dst, &wideValue, sizeof(wideValue));
 	}
 }
 
 // ----------------------------------------------------- //
-void bFile::getMatchingFileDNA(short *dna_addr, const char *lookupName, const char *lookupType, char *strcData, char *data, bool fixupPointers)
+void bFile::getMatchingFileDNA(short *dna_addr, const char *lookupName, const char *lookupType, int destinationSize, char *strcData, char *data, bool fixupPointers)
 {
 	// find the matching memory dna data
 	// to the file being loaded. Fill the
@@ -935,11 +938,13 @@ void bFile::getMatchingFileDNA(short *dna_addr, const char *lookupName, const ch
 			int arrayLen = mFileDNA->getArraySizeNew(dna_addr[1]);
 			//assert(arrayLenold == arrayLen);
 
-			if (name[0] == '*')
+			if (mFileDNA->isPointer(dna_addr[1]))
 			{
 				// cast pointers
 				int ptrFile = mFileDNA->getPointerSize();
 				int ptrMem = mMemoryDNA->getPointerSize();
+				if (arrayLen > eleLen / ptrFile || arrayLen > destinationSize / ptrMem)
+					return;
 				safeSwapPtr(strcData, data);
 
 				if (fixupPointers)
@@ -976,8 +981,12 @@ void bFile::getMatchingFileDNA(short *dna_addr, const char *lookupName, const ch
 			}
 
 			else if (strcmp(type, lookupType) == 0)
-				memcpy(strcData, data, eleLen);
-			else
+			{
+				if (eleLen == destinationSize)
+					memcpy(strcData, data, eleLen);
+			}
+			else if (eleLen / arrayLen == primitiveWidth(type) &&
+					 destinationSize / arrayLen == primitiveWidth(lookupType))
 				getElement(arrayLen, lookupType, type, data, strcData);
 
 			// --
@@ -1035,7 +1044,7 @@ void bFile::swapStruct(int dna_nr, char *data, bool ignoreEndianFlag)
 		char *name = mFileDNA->getName(strc[1]);
 
 		int size = mFileDNA->getElementSize(strc[0], strc[1]);
-		if (strc[0] >= first && name[0] != '*')
+		if (strc[0] >= first && !mFileDNA->isPointer(strc[1]))
 		{
 			int old_nr = mFileDNA->getReverseType(type);
 			int arrayLen = mFileDNA->getArraySizeNew(strc[1]);
@@ -1056,9 +1065,10 @@ void bFile::swapStruct(int dna_nr, char *data, bool ignoreEndianFlag)
 		else
 		{
 			//int arrayLenOld = mFileDNA->getArraySize(name);
-			int arrayLen = mFileDNA->getArraySizeNew(strc[1]);
-			//assert(arrayLenOld == arrayLen);
-			swapData(buf, strc[0], arrayLen, ignoreEndianFlag);
+			const int arrayLen = mFileDNA->getArraySizeNew(strc[1]);
+			const int width = strc[0] == 2 || strc[0] == 3 ? 2 : 4;
+			if (arrayLen <= size / width)
+				swapData(buf, strc[0], arrayLen, ignoreEndianFlag);
 		}
 		buf += size;
 	}
@@ -1098,7 +1108,13 @@ void bFile::resolvePointersMismatch()
 			int ptrMem = mMemoryDNA->getPointerSize();
 			int ptrFile = mFileDNA->getPointerSize();
 
+			if (block->len < ptrFile || block->len % ptrFile != 0 ||
+				(block->dna_nr >= 0 && !mFileDNA->flagEqual(block->dna_nr) &&
+				 !isSoftBodyMaterialPointerArray(*block)))
+				continue;
 			int blockLen = block->len / ptrFile;
+			if (blockLen > INT_MAX / ptrMem)
+				continue;
 
 			void *onptr = findLibPointer(*ptrptr);
 			if (onptr)
@@ -1195,6 +1211,7 @@ int bFile::resolvePointersStructRecursive(char *strcPtr, int dna_nr, int verbose
 			{
 				void **ptrptr = (void **)elemPtr;
 				void *ptr = *ptrptr;
+				void *originalPtr = ptr;
 				if (verboseMode & FD_VERBOSE_EXPORT_XML)
 				{
 					for (int i = 0; i < recursion; i++)
@@ -1214,14 +1231,18 @@ int bFile::resolvePointersStructRecursive(char *strcPtr, int dna_nr, int verbose
 					if (memName[1] == '*' && ptrptr && *ptrptr)
 					{
 						// This	will only work if the given	**array	is continuous
-						void **array = (void **)*(ptrptr);
-						void *np = array[0];
-						int n = 0;
-						while (np)
+						void **array = (void **)*ptrptr;
+						const bChunkInd *block = m_chunkPtrPtrMap.find(originalPtr);
+						const size_t count = block && (block->dna_nr < 0 || fileDna->flagEqual(block->dna_nr) ||
+														 (mFileDNA && isSoftBodyMaterialPointerArray(*block)))
+												 ? block->len / sizeof(void *)
+												 : 0;
+						for (size_t n = 0; n < count; ++n)
 						{
-							np = findLibPointer(array[n]);
-							if (np) array[n] = np;
-							n++;
+							void *resolved = findLibPointer(array[n]);
+							if (!resolved)
+								break;
+							array[n] = resolved;
 						}
 					}
 				}
@@ -1377,6 +1398,9 @@ void bFile::resolvePointers(int verboseMode)
 		{
 			const bChunkInd &dataChunk = m_chunks.at(i);
 
+			if (mFileDNA && isSoftBodyMaterialPointerArray(dataChunk))
+				continue;
+
 			if (!mFileDNA || fileDna->flagEqual(dataChunk.dna_nr))
 			{
 				//dataChunk.len
@@ -1525,6 +1549,11 @@ void bFile::writeChunks(FILE *fp, bool fixupPointers)
 // ----------------------------------------------------- //
 int bFile::getNextBlock(bChunkInd *dataChunk, const char *dataPtr, const int flags)
 {
+	const int headerSize = ChunkUtils::getOffset(flags);
+	const char *const end = mFileBuffer + mFileLen;
+	if (end - dataPtr < headerSize)
+		return -1;
+
 	bool swap = false;
 	bool varies = false;
 
@@ -1636,7 +1665,7 @@ int bFile::getNextBlock(bChunkInd *dataChunk, const char *dataPtr, const int fla
 		}
 	}
 
-	if (dataChunk->len < 0)
+	if (dataChunk->len < 0 || dataChunk->len > end - dataPtr - headerSize)
 		return -1;
 
 #if 0
@@ -1647,7 +1676,7 @@ int bFile::getNextBlock(bChunkInd *dataChunk, const char *dataPtr, const int fla
 	print (dataChunk->dna_nr);
 	print (dataChunk->nr);
 #endif
-	return (dataChunk->len + ChunkUtils::getOffset(flags));
+	return dataChunk->len + headerSize;
 }
 
 //eof

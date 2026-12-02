@@ -1172,8 +1172,6 @@ struct AtlasRenderer::Impl
           vert.mColor       = underlineColor;
           newMesh.mVertices.PushBack(vert);
 
-          dashTlx = dashBrx + dashedUnderlineGap; // The next dash will start at the right of the current dash plus the gap
-
           // Six indices in counter clockwise winding
           newMesh.mIndices.PushBack(faceIndex + 1u);
           newMesh.mIndices.PushBack(faceIndex);
@@ -1183,6 +1181,12 @@ struct AtlasRenderer::Impl
           newMesh.mIndices.PushBack(faceIndex + 1u);
 
           faceIndex += 4;
+          const float nextDashTlx = dashBrx + dashedUnderlineGap;
+          if(!(nextDashTlx > dashTlx))
+          {
+            break;
+          }
+          dashTlx = nextDashTlx;
         }
       }
       else

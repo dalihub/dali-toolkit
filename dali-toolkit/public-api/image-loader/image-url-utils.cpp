@@ -38,23 +38,21 @@ Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuffer, Pixel::Format
 {
   Texture texture = Texture::New(Dali::TextureType::TEXTURE_2D, pixelFormat, width, height);
   frameBuffer.AttachColorTexture(texture, 0u, 0u);
-  // TODO : Need to check frameBuffer result use preMultiplied color or not. By default, we use premultiplied
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, true);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   return imageUrl;
 }
 
 Dali::Toolkit::ImageUrl GenerateUrl(Dali::FrameBuffer frameBuffer, uint8_t index)
 {
-  Texture texture = Dali::DevelFrameBuffer::GetColorTexture(frameBuffer, index);
-  // TODO : Need to check frameBuffer result use preMultiplied color or not. By default, we use premultiplied
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, true);
+  Texture                 texture  = Dali::DevelFrameBuffer::GetColorTexture(frameBuffer, index);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   return imageUrl;
 }
 
 Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, bool preMultiplied)
 {
   Texture                 texture  = Texture::New(TextureType::TEXTURE_2D, pixelData.GetPixelFormat(), pixelData.GetWidth(), pixelData.GetHeight());
-  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture, preMultiplied);
+  Dali::Toolkit::ImageUrl imageUrl = Dali::Toolkit::ImageUrl::New(texture);
   if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
   {
     Dali::Integration::TextureUploadWithContent(texture, pixelData, imageUrl.GetUrl(), Dali::Integration::TextureContextTypeHint::EXTERNAL_IMAGE);
@@ -62,6 +60,12 @@ Dali::Toolkit::ImageUrl GenerateUrl(Dali::PixelData pixelData, bool preMultiplie
   else
   {
     texture.Upload(pixelData);
+  }
+
+  if(preMultiplied)
+  {
+    // The upload records what the pixel data declares, so a declaration made here has to follow it.
+    Dali::Integration::SetTextureAlphaPreMultiplied(texture, true);
   }
   return imageUrl;
 }

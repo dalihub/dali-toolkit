@@ -67,6 +67,11 @@ void ApplyDefine(std::string& shaderCode, const std::string& definevar)
 {
   const std::string IF_1 = "#if 1";
 
+  if(definevar.empty())
+  {
+    return;
+  }
+
   std::size_t found = shaderCode.find(definevar);
   while(found != std::string::npos)
   {

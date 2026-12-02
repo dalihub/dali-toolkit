@@ -131,7 +131,7 @@ TextureSet RollingAnimatedImageCache::Frame(uint32_t frameIndex)
       synchronouslyLoaded = true;
       interval            = mAnimatedImageLoading.GetFrameInterval(mQueue.Back().mFrameNumber);
     }
-    MakeFrameReady(synchronouslyLoaded, textureSet, mAnimatedImageLoading.GetImageCount(), interval, preMultiplyOnLoading == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
+    MakeFrameReady(synchronouslyLoaded, textureSet, mAnimatedImageLoading.GetImageCount(), interval, TextureManager::IsAlphaPreMultiplied(textureSet));
   }
 
   if(popExist || mQueue.IsEmpty() || synchronouslyLoaded)
@@ -211,7 +211,7 @@ TextureSet RollingAnimatedImageCache::RequestFrameLoading(uint32_t frameIndex)
   return RequestFrameLoading(frameIndex, false, preMultiplyOnLoading);
 }
 
-TextureSet RollingAnimatedImageCache::RequestFrameLoading(uint32_t frameIndex, bool synchronousLoading, TextureManager::MultiplyOnLoad& preMultiplyOnLoading)
+TextureSet RollingAnimatedImageCache::RequestFrameLoading(uint32_t frameIndex, bool synchronousLoading, TextureManager::MultiplyOnLoad preMultiplyOnLoading)
 {
   ImageFrame imageFrame;
   imageFrame.mFrameNumber  = frameIndex;
@@ -383,7 +383,7 @@ void RollingAnimatedImageCache::OnLoadResult(LoadRequestObserver& requestObserve
     textureInformation.textureSet.SetSampler(0u, sampler);
   }
 
-  MakeFrameReady(loadSuccess, textureInformation.textureSet, textureInformation.frameCount, textureInformation.interval, textureInformation.preMultiplied);
+  MakeFrameReady(loadSuccess, textureInformation.textureSet, textureInformation.frameCount, textureInformation.interval, TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
 
   // TODO : We need to remove some below logics, since user can remove Visual during ResourceReady callback.
 

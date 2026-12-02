@@ -479,6 +479,10 @@ int GetCharIndexAtPosition(ModelPtr textModel, float visualX, float visualY)
 
   // Start searching for the visualX
   const LineRun& line = *(visualModel->mLines.Begin() + lineIndex);
+  if(line.characterRun.numberOfCharacters == 0u)
+  {
+    return -1;
+  }
 
   visualX -= line.alignmentOffset;
 

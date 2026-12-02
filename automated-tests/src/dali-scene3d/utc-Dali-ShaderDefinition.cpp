@@ -43,6 +43,7 @@ int UtcDaliShaderDefinitionFailedToLoad(void)
 
   shaderDef.mHints.PushBack("MODIFIES_GEOMETRY");
   shaderDef.mHints.PushBack("OUTPUT_IS_TRANSPARENT");
+  shaderDef.mDefines.PushBack("");
 
   auto raw = shaderDef.LoadRaw(shaderPath);
 

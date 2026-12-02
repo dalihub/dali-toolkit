@@ -221,7 +221,7 @@ void FixedImageCache::OnLoadResult(LoadRequestObserver& requestObserver, uint32_
     bool wasCurrentFrameReady         = IsFrameReady(mCurrentFrameIndex);
     mImageUrls[frameIndex].mTextureId = textureInformation.textureId;
     mReadyFlags[frameIndex]           = true;
-    MakeReady(wasCurrentFrameReady, mCurrentFrameIndex, textureInformation.preMultiplied);
+    MakeReady(wasCurrentFrameReady, mCurrentFrameIndex, TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
   }
   else
   {

@@ -143,6 +143,11 @@ Scene3D::Algorithm::WayPointList PathFinderAlgorithmSPFADoubleWay::FindPath(cons
 
 Scene3D::Algorithm::WayPointList PathFinderAlgorithmSPFADoubleWay::FindPath(FaceIndex sourcePolyIndex, FaceIndex targetPolyIndex)
 {
+  if(sourcePolyIndex >= mNodes.size() || targetPolyIndex >= mNodes.size())
+  {
+    return {};
+  }
+
   // Fast return if source and target index is same.
   if(sourcePolyIndex == targetPolyIndex)
   {
@@ -413,13 +418,18 @@ void PathFinderAlgorithmSPFADoubleWay::PrepareData()
 
 Scene3D::Algorithm::WayPointList PathFinderAlgorithmSPFADoubleWay::OptimizeWaypoints(WayPointList& waypoints) const
 {
+  if(waypoints.Empty())
+  {
+    return waypoints;
+  }
+
   WayPointList optimizedWaypoints;
   optimizedWaypoints.PushBack(waypoints[0]);
   optimizedWaypoints.Reserve(waypoints.Count());
 
   auto startIndex = 1u;
 
-  bool finished = false;
+  bool finished = waypoints.Count() == 1u;
   while(!finished)
   {
     auto&       startWaypoint     = optimizedWaypoints.Back();

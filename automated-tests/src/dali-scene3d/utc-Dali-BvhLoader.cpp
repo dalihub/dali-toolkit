@@ -192,3 +192,32 @@ int UtcDaliLoadBvhFailed03(void)
   }
   END_TEST;
 }
+
+int UtcDaliLoadBvhValidatesMotionHeaderAndRows(void)
+{
+  ToolkitTestApplication application;
+  const std::string hierarchy =
+    "HIERARCHY\n"
+    "ROOT Root\n"
+    "{\n"
+    "  OFFSET 0 0 0\n"
+    "  CHANNELS 1 Xposition\n"
+    "}\n"
+    "MOTION\n";
+  const std::string validRows = "Frame Time: 0.1\n1\n2\n";
+  const auto load = [](std::string text)
+  {
+    return LoadBvhFromBuffer(reinterpret_cast<uint8_t*>(text.data()), text.size(), "Motion", false);
+  };
+
+  DALI_TEST_EQUALS(load(hierarchy + "Frames: 2\n" + validRows).GetPropertyCount(), 2u, TEST_LOCATION);
+  DALI_TEST_EQUALS(load(hierarchy + "Frames: unknown\n" + validRows).GetPropertyCount(), 0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(load(hierarchy + "Frames: 4000000\nFrame Time: 0.1\n").GetPropertyCount(), 0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(load(hierarchy + "Frames: 2\nFrame Time: 0.1\n1\nunknown\n").GetPropertyCount(), 0u, TEST_LOCATION);
+
+  auto incompleteHierarchy = hierarchy;
+  const auto channelName = incompleteHierarchy.find(" Xposition");
+  incompleteHierarchy.erase(channelName, std::string(" Xposition").size());
+  DALI_TEST_EQUALS(load(incompleteHierarchy + "Frames: 2\n" + validRows).GetPropertyCount(), 0u, TEST_LOCATION);
+  END_TEST;
+}

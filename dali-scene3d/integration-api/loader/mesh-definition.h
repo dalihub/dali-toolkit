@@ -115,6 +115,9 @@ struct DALI_SCENE3D_API MeshDefinition
 
     static void ApplyMinMax(const Dali::Vector<float>& min, const Dali::Vector<float>& max, uint32_t count, float* values, Dali::Vector<uint32_t>* sparseIndices = nullptr);
 
+    static void ApplyMinMax(const Dali::Vector<float>& min, const Dali::Vector<float>& max,
+                            uint32_t numComponents, uint32_t count, float* values, size_t valueCount);
+
     Blob() = default;
 
     Blob(const Blob&)            = default;
@@ -171,6 +174,8 @@ struct DALI_SCENE3D_API MeshDefinition
      * @param[in] sparseIndices Pointer to array of sparse indices (or nullptr if not provided)
      */
     void ApplyMinMax(uint32_t count, float* values, Dali::Vector<uint32_t>* sparseIndices = nullptr) const;
+
+    void ApplyMinMax(uint32_t numComponents, uint32_t count, float* values, size_t valueCount) const;
   };
 
   /**

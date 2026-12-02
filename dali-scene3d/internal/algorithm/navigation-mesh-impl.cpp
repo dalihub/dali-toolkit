@@ -233,12 +233,20 @@ const Poly* NavigationMesh::GetFace(FaceIndex index) const
 
 const Edge* NavigationMesh::GetEdge(EdgeIndex index) const
 {
+  if(index >= mHeader.edgeCount)
+  {
+    return nullptr;
+  }
   auto* basePtr = reinterpret_cast<const Edge*>(mBuffer.Data() + mHeader.dataOffset + mHeader.edgeDataOffset);
   return &basePtr[index];
 }
 
 const Vertex* NavigationMesh::GetVertex(VertexIndex index) const
 {
+  if(index >= mHeader.vertexCount)
+  {
+    return nullptr;
+  }
   auto* basePtr = reinterpret_cast<const Vertex*>(mBuffer.Data() + mHeader.dataOffset + mHeader.vertexDataOffset);
   return &basePtr[index];
 }

@@ -27,7 +27,8 @@ namespace Toolkit
 {
 namespace Text
 {
-void MergeFontDescriptions(const Vector<FontDescriptionRun>&       fontDescriptions,
+void MergeFontDescriptions(const FontDescriptionRun*              fontDescriptionsBegin,
+                           const FontDescriptionRun*              fontDescriptionsEnd,
                            const TextAbstraction::FontDescription& defaultFontDescription,
                            TextAbstraction::PointSize26Dot6        defaultPointSize,
                            float                                   fontSizeScale,
@@ -60,9 +61,9 @@ void MergeFontDescriptions(const Vector<FontDescriptionRun>&       fontDescripti
   bool sizeOverriden   = false;
 
   // Traverse all the font descriptions.
-  const FontDescriptionRun* const fontDescriptionsBuffer = fontDescriptions.Begin();
+  const FontDescriptionRun* const fontDescriptionsBuffer = fontDescriptionsBegin;
   for(Vector<FontDescriptionRun>::ConstIterator it    = fontDescriptionsBuffer,
-                                                endIt = fontDescriptions.End();
+                                                endIt = fontDescriptionsEnd;
       it != endIt;
       ++it, ++runIndex)
   {

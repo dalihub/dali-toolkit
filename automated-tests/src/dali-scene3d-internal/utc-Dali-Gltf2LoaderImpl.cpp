@@ -23,6 +23,7 @@
 #include <dali-scene3d/integration-api/loader/scene-definition.h>
 #include <dali-scene3d/integration-api/loader/shader-manager.h>
 #include <dali-scene3d/internal/loader/gltf2-loader-impl.h>
+#include <dali-scene3d/internal/loader/gltf2-util.h>
 #include <dali-test-suite-utils.h>
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali/integration-api/string-utils.h>
@@ -927,5 +928,88 @@ int UtcDaliGltfLoaderTextureTransform(void)
   DALI_TEST_EQUALS(md.mTextureStages[1].mTexture.mTransform, textureTransformGroundTruth, 0.01f, TEST_LOCATION);
   DALI_TEST_EQUALS(md.mTextureStages[2].mTexture.mTransform, textureTransformGroundTruth, 0.01f, TEST_LOCATION);
 
+  END_TEST;
+}
+
+int UtcDaliGltfDocumentRejectsIncompleteReferences(void)
+{
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  const char* documents[] = {
+    "[]",
+    "{}",
+    R"({"asset":{"version":"2.0"},"scenes":[{}],"scene":1})",
+    R"({"asset":{"version":"2.0"},"meshes":[{"primitives":[{"mode":8,"attributes":{}}]}]})",
+    R"({"asset":{"version":"2.0"},"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]})",
+    R"({"asset":{"version":"2.0"},"meshes":[{"weights":[0],"primitives":[{"attributes":{},"targets":[{},{}]}]}]})",
+    R"({"asset":{"version":"2.0"},"accessors":[{"componentType":5126,"count":3,"type":"VEC3"},{"componentType":5126,"count":2,"type":"VEC3"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"targets":[{"POSITION":1}]}]}]})",
+    R"({"asset":{"version":"2.0"},"animations":[{"samplers":[],"channels":[{"sampler":0,"target":{"node":0,"path":"translation"}}]}]})",
+    R"({"asset":{"version":"2.0"},"nodes":[{}],"skins":[{"joints":[1]}]})",
+  };
+
+  for(const char* source : documents)
+  {
+    tet_infoline(source);
+    json::unique_ptr root(json_parse(source, strlen(source)));
+    gltf2::Document document;
+    bool rendererModel = false;
+    DALI_TEST_CHECK(root && !Gltf::GenerateDocument(root, document, rendererModel));
+  }
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationUsesIndependentBuffers(void)
+{
+  ToolkitTestApplication application;
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+
+  // Buffer 0 holds timestamps (0 and 2). Buffer 1 holds two Vector3 translations.
+  // Only the translation channel has complete samples within both views.
+  const char source[] = R"({
+    "asset":{"version":"2.0"},
+    "scene":0,
+    "scenes":[{"nodes":[0]}],
+    "nodes":[{"name":"animated"}],
+    "buffers":[
+      {"uri":"data:application/octet-stream;base64,AAAAAAAAAEA=","byteLength":8},
+      {"uri":"data:application/octet-stream;base64,AACAPwAAAAAAAAAAAABAQAAAAAAAAAAA","byteLength":24},
+      {"uri":"unavailable-animation-buffer.bin","byteLength":24},
+      {"uri":"data:application/octet-stream;base64,AA==","byteLength":24}
+    ],
+    "bufferViews":[{"buffer":0,"byteLength":8},{"buffer":1,"byteLength":24},
+                   {"buffer":2,"byteLength":24},{"buffer":3,"byteLength":24},
+                   {"buffer":0,"byteLength":4},{"buffer":1,"byteLength":20}],
+    "accessors":[
+      {"bufferView":0,"componentType":5126,"count":2,"type":"SCALAR"},
+      {"bufferView":1,"componentType":5126,"count":2,"type":"VEC3"},
+      {"bufferView":2,"componentType":5126,"count":2,"type":"VEC3"},
+      {"bufferView":3,"componentType":5126,"count":2,"type":"VEC3"},
+      {"bufferView":1,"componentType":5126,"count":1,"type":"VEC3"},
+      {"bufferView":4,"componentType":5126,"count":2,"type":"SCALAR"},
+      {"bufferView":5,"componentType":5126,"count":2,"type":"VEC3"}
+    ],
+    "animations":[{"name":"Move",
+      "samplers":[{"input":0,"output":2},{"input":0,"output":3},{"input":0,"output":4},
+                  {"input":5,"output":1},{"input":0,"output":6},{"input":0,"output":1}],
+      "channels":[{"sampler":0,"target":{"node":0,"path":"scale"}},
+                  {"sampler":1,"target":{"node":0,"path":"scale"}},
+                  {"sampler":2,"target":{"node":0,"path":"scale"}},
+                  {"sampler":3,"target":{"node":0,"path":"scale"}},
+                  {"sampler":4,"target":{"node":0,"path":"scale"}},
+                  {"sampler":5,"target":{"node":0,"path":"translation"}}]
+    }]
+  })";
+
+  json::unique_ptr root(json_parse(source, sizeof(source) - 1u));
+  gltf2::Document document;
+  bool rendererModel = false;
+  DALI_TEST_CHECK(root && Gltf::GenerateDocument(root, document, rendererModel));
+  Context context;
+  Gltf::ConversionContext conversion{context.loadResult, "", INVALID_INDEX, {}, {}};
+  Gltf::ConvertGltfToContext(document, conversion, rendererModel);
+  DALI_TEST_EQUALS(context.scene.GetNodeCount(), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(context.animations.Count(), 1u, TEST_LOCATION);
+  const auto& animation = context.animations[0];
+  DALI_TEST_EQUALS(animation.GetPropertyCount(), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(animation.GetDuration(), 2.0f, TEST_LOCATION);
   END_TEST;
 }

@@ -1148,7 +1148,8 @@ void WebView::OnFrameRendered()
   mLastRenderedNativeImageWidth  = nativeImagePtr->GetWidth();
   mLastRenderedNativeImageHeight = nativeImagePtr->GetHeight();
 
-  Dali::Toolkit::ImageUrl nativeImageUrl = Dali::Toolkit::ImageUrlUtils::GenerateUrl(nativeImagePtr, true);
+  Dali::Texture           nativeTexture  = Dali::Texture::New(*nativeImagePtr);
+  Dali::Toolkit::ImageUrl nativeImageUrl = Dali::Toolkit::ImageUrl::New(nativeTexture);
 
   newWebMap[Toolkit::ImageVisual::Property::URL] = nativeImageUrl.GetUrl();
 

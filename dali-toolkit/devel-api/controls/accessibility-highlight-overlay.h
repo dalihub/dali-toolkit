@@ -58,8 +58,9 @@ public:
   /**
    * @brief Updates the currently active highlight overlay. If no overlay exists, it creates a new one.
    * @param activeHighlight The currently active highlight actor.
+   * @return Whether the highlight belongs to a 3D scene overlay.
    */
-  void UpdateOverlay(Dali::Actor& activeHighlight);
+  bool UpdateOverlay(Dali::Actor& activeHighlight);
 
   /**
    * @brief Hides the currently displayed highlight overlay.

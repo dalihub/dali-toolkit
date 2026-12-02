@@ -2011,12 +2011,53 @@ int UtcDaliAccessibilityCheckHighlight(void)
   DALI_TEST_CHECK(buttonAHighlighted);
   DALI_TEST_CHECK(!buttonBHighlighted);
 
-  // Move first child (A) out of parent area through the parent's area top edge - single move outed event expected for A object and OUTGOING_TOP_LEFT direction
-  buttonA.SetProperty(Actor::Property::POSITION, Dali::Vector2(0.0f, -200.0f));
+  Actor highlight = AtspiAccessibility::Accessible::GetHighlightActor();
+  DALI_TEST_CHECK(highlight);
+  auto highlightOverlay = highlight.GetParent();
+  DALI_TEST_CHECK(highlightOverlay.GetParent() == parentButton);
+  DALI_TEST_CHECK(highlight.GetLayer() == parentButton.GetLayer());
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 100.0f), 0.01f, TEST_LOCATION);
+
+  auto highlightScreenPosition = [&highlight]()
+  {
+    const auto bounds = highlight.CalculateCurrentScreenBounds();
+    return Vector2(bounds.x, bounds.y);
+  };
+
+  // A child can draw past a layout parent's right edge when clipping is disabled.
+  parentButton.SetProperty(Actor::Property::CLIPPING_MODE, ClippingMode::DISABLED);
+  buttonA.SetProperty(Actor::Property::POSITION_X, 25.0f);
+  Wait(application);
+  Wait(application);
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2(25.0f, 0.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 100.0f), 0.01f, TEST_LOCATION);
+
+  parentButton.SetProperty(Actor::Property::CLIPPING_MODE, ClippingMode::CLIP_TO_BOUNDING_BOX);
+
+  // One visible pixel still gets a 10px outline, with no MoveOuted event.
+  buttonA.SetProperty(Actor::Property::POSITION, Dali::Vector2(0.0f, -99.0f));
+  Wait(application);
+  Wait(application);
+  DALI_TEST_EQUALS(false, TestAccessibility::TestGetMoveOutedCalled(), TEST_LOCATION);
+
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2::ZERO, 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 10.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_CHECK(highlight.GetProperty<bool>(Actor::Property::VISIBLE));
+
+  // Leave enough movement for the position notification on the 0px boundary.
+  buttonA.SetProperty(Actor::Property::POSITION_Y, -96.0f);
+  Wait(application);
+
+  // An overlap of exactly zero emits MoveOuted and keeps the 10px outline.
+  buttonA.SetProperty(Actor::Property::POSITION, Dali::Vector2(0.0f, -100.0f));
   Wait(application);
   // Need one more notificaiton to get correct updated position
   application.SendNotification();
   DALI_TEST_EQUALS(true, TestAccessibility::TestGetMoveOutedCalled(), TEST_LOCATION);
+
+  DALI_TEST_CHECK(highlight.IsOnSceneVisible());
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2::ZERO, 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 10.0f), 0.01f, TEST_LOCATION);
 
   // Reset verdict data
   TestAccessibility::TestResetMoveOutedCalled();
@@ -2031,17 +2072,33 @@ int UtcDaliAccessibilityCheckHighlight(void)
   // Reset verdict data
   TestAccessibility::TestResetMoveOutedCalled();
 
-  // Set highlight to second child (B) to enable movement tracking
+  // Scrolling the same highlighted item back in restores the full indicator.
+  buttonA.SetProperty(Actor::Property::POSITION, Vector2::ZERO);
+  Wait(application);
+  Wait(application);
+  DALI_TEST_CHECK(highlight.GetProperty<bool>(Actor::Property::VISIBLE));
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2::ZERO, 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 100.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(false, TestAccessibility::TestGetMoveOutedCalled(), TEST_LOCATION);
+
+  // Start with B partly clipped at the bottom, as on an initial grab during scrolling.
+  buttonB.SetProperty(Actor::Property::POSITION_Y, 150.0f);
+  Wait(application);
   accessible = dynamic_cast<DevelControl::ControlAccessible*>(AtspiAccessibility::Accessible::Get(buttonB));
   DALI_TEST_CHECK(accessible);
   accessible->GrabHighlight();
+  // Match NUIViewAccessible, which writes the uncut size after the base GrabHighlight().
+  highlight.SetProperty(Actor::Property::SIZE, Vector2(100.0f, 100.0f));
   Wait(application);
 
   DALI_TEST_CHECK(!buttonAHighlighted);
   DALI_TEST_CHECK(buttonBHighlighted);
+  DALI_TEST_CHECK(highlight.GetParent() == highlightOverlay);
+  // Check the geometry applied after layout and rendering.
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2(0.0f, 150.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetCurrentProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(100.0f, 50.0f), 0.01f, TEST_LOCATION);
 
-  // Move second child (B) inside of parent area (both start and end position are inside of parent area) - no move outed event expected for B object
-  // B: (0,100) --> (0, 50)
+  // Move second child (B) further inside the parent area without emitting MoveOuted.
   buttonB.SetProperty(Dali::Actor::Property::POSITION, Dali::Vector2(0.0f, 50.0f));
   Wait(application);
   // Need one more notificaiton to get correct updated position
@@ -2057,6 +2114,11 @@ int UtcDaliAccessibilityCheckHighlight(void)
   // Need one more notificaiton to get correct updated position
   application.SendNotification();
   DALI_TEST_EQUALS(true, TestAccessibility::TestGetMoveOutedCalled(), TEST_LOCATION);
+
+  Wait(application);
+  DALI_TEST_CHECK(highlight.IsOnSceneVisible());
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2(90.0f, 100.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlight.GetProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(10.0f, 100.0f), 0.01f, TEST_LOCATION);
 
   // Reset verdict data
   TestAccessibility::TestResetMoveOutedCalled();
@@ -2088,6 +2150,50 @@ int UtcDaliAccessibilityCheckHighlight(void)
   // Need one more seding notificaiton to get correct updated position
   application.SendNotification();
   DALI_TEST_EQUALS(false, TestAccessibility::TestGetMoveOutedCalled(), TEST_LOCATION);
+
+  parentButton.SetProperty(Actor::Property::POSITION, Vector2(40.0f, 30.0f));
+  Wait(application);
+  Wait(application);
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2(40.0f, 30.0f), 0.01f, TEST_LOCATION);
+  parentButton.SetProperty(Actor::Property::VISIBLE, false);
+  Wait(application);
+  DALI_TEST_CHECK(!highlight.IsOnSceneVisible());
+  parentButton.SetProperty(Actor::Property::VISIBLE, true);
+  Wait(application);
+  DALI_TEST_CHECK(highlight.IsOnSceneVisible());
+
+  DALI_TEST_CHECK(accessible->ClearHighlight());
+  DALI_TEST_CHECK(!highlight.GetParent());
+
+  // With nested clippers, host the overlay on the nearest one and clip to both.
+  auto outerClipper = Actor::New();
+  outerClipper.SetProperty(Actor::Property::PARENT_ORIGIN, ParentOrigin::TOP_LEFT);
+  outerClipper.SetProperty(Actor::Property::PIVOT, Pivot::TOP_LEFT);
+  outerClipper.SetProperty(Actor::Property::SIZE, Vector2(100.0f, 200.0f));
+  outerClipper.SetProperty(Actor::Property::CLIPPING_MODE, ClippingMode::CLIP_TO_BOUNDING_BOX);
+  application.GetScene().Add(outerClipper);
+  outerClipper.Add(parentButton);
+  Wait(application);
+  DALI_TEST_CHECK(accessible->GrabHighlight());
+  Wait(application);
+  DALI_TEST_CHECK(highlight.GetParent().GetParent() == parentButton);
+  DALI_TEST_EQUALS(highlight.GetCurrentProperty<Vector3>(Actor::Property::SIZE).GetVectorXY(), Vector2(60.0f, 100.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_EQUALS(highlightScreenPosition(), Vector2(40.0f, 30.0f), 0.01f, TEST_LOCATION);
+  DALI_TEST_CHECK(accessible->ClearHighlight());
+  application.GetScene().Add(parentButton);
+  Wait(application);
+
+  // With no clipping ancestor, the reused outline stays with its target.
+  parentButton.SetProperty(Actor::Property::CLIPPING_MODE, ClippingMode::DISABLED);
+  DALI_TEST_CHECK(accessible->GrabHighlight());
+  Wait(application);
+  DALI_TEST_CHECK(highlight.GetParent() == buttonA);
+  DALI_TEST_CHECK(highlight.IsOnSceneVisible());
+
+  buttonA.SetProperty(Actor::Property::VISIBLE, false);
+  Wait(application);
+  DALI_TEST_CHECK(!highlight.IsOnSceneVisible());
+  DALI_TEST_CHECK(accessible->ClearHighlight());
 
   TestAccessibility::TestEnableSC(false, application.GetScene());
   END_TEST;

@@ -90,13 +90,13 @@ bool TokenComparison(const std::string& string1, const char* const stringBuffer2
 void SkipWhiteSpace(const char*&      stringBuffer,
                     const char* const stringEndBuffer)
 {
-  for(; (WHITE_SPACE >= *stringBuffer) && (stringBuffer < stringEndBuffer); ++stringBuffer);
+  for(; (stringBuffer < stringEndBuffer) && (WHITE_SPACE >= *stringBuffer); ++stringBuffer);
 }
 
 void JumpToWhiteSpace(const char*&      stringBuffer,
                       const char* const stringEndBuffer)
 {
-  for(; (WHITE_SPACE != *stringBuffer) && (stringBuffer < stringEndBuffer); ++stringBuffer);
+  for(; (stringBuffer < stringEndBuffer) && (WHITE_SPACE != *stringBuffer); ++stringBuffer);
 }
 
 unsigned int StringToUint(const char* const uintStr)

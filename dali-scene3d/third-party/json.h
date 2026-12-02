@@ -693,6 +693,16 @@ int json_skip_all_skippables(struct json_parse_state_s *state) {
 json_weak int json_get_value_size(struct json_parse_state_s *state,
                                   int is_global_object);
 
+static int json_checked_add_size(struct json_parse_state_s *state,
+                                 size_t *total, size_t size, size_t count) {
+  if ((size != 0 && count > (((size_t)-1) - *total) / size)) {
+    state->error = json_parse_error_allocator_failed;
+    return 1;
+  }
+  *total += size * count;
+  return 0;
+}
+
 json_weak int json_get_string_size(struct json_parse_state_s *state,
                                    size_t is_key);
 int json_get_string_size(struct json_parse_state_s *state, size_t is_key) {
@@ -708,9 +718,13 @@ int json_get_string_size(struct json_parse_state_s *state, size_t is_key) {
 
   if ((json_parse_flags_allow_location_information & flags_bitset) != 0 &&
       is_key != 0) {
-    state->dom_size += sizeof(struct json_string_ex_s);
+    if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_string_ex_s), 1)) {
+      return 1;
+    }
   } else {
-    state->dom_size += sizeof(struct json_string_s);
+    if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_string_s), 1)) {
+      return 1;
+    }
   }
 
   if ('"' != src[offset]) {
@@ -864,10 +878,14 @@ int json_get_string_size(struct json_parse_state_s *state, size_t is_key) {
   offset++;
 
   /* add enough space to store the string. */
-  state->data_size += data_size;
+  if (json_checked_add_size(state, &state->data_size, data_size, 1)) {
+    return 1;
+  }
 
   /* one more byte for null terminator ending the string! */
-  state->data_size++;
+  if (json_checked_add_size(state, &state->data_size, 1, 1)) {
+    return 1;
+  }
 
   /* update offset. */
   state->offset = offset;
@@ -889,7 +907,7 @@ int json_get_key_size(struct json_parse_state_s *state) {
     size_t offset = state->offset;
     const size_t size = state->size;
     const char *const src = state->src;
-    size_t data_size = state->data_size;
+    const size_t start_offset = offset;
 
     /* if we are allowing unquoted keys, first grok for a quote... */
     if ('"' == src[offset]) {
@@ -902,23 +920,25 @@ int json_get_key_size(struct json_parse_state_s *state) {
     } else {
       while ((offset < size) && is_valid_unquoted_key_char(src[offset])) {
         offset++;
-        data_size++;
       }
 
-      /* one more byte for null terminator ending the string! */
-      data_size++;
+      if (json_checked_add_size(state, &state->data_size, offset - start_offset, 1) ||
+          json_checked_add_size(state, &state->data_size, 1, 1)) {
+        return 1;
+      }
 
       if (json_parse_flags_allow_location_information & flags_bitset) {
-        state->dom_size += sizeof(struct json_string_ex_s);
+        if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_string_ex_s), 1)) {
+          return 1;
+        }
       } else {
-        state->dom_size += sizeof(struct json_string_s);
+        if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_string_s), 1)) {
+          return 1;
+        }
       }
 
       /* update offset. */
       state->offset = offset;
-
-      /* update data_size. */
-      state->data_size = data_size;
 
       return 0;
     }
@@ -965,7 +985,9 @@ int json_get_object_size(struct json_parse_state_s *state,
     state->offset++;
   }
 
-  state->dom_size += sizeof(struct json_object_s);
+  if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_object_s), 1)) {
+    return 1;
+  }
 
   if ((state->offset == size) && !is_global_object) {
     state->error = json_parse_error_premature_end_of_buffer;
@@ -1079,7 +1101,9 @@ int json_get_object_size(struct json_parse_state_s *state,
     return 1;
   }
 
-  state->dom_size += sizeof(struct json_object_element_s) * elements;
+  if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_object_element_s), elements)) {
+    return 1;
+  }
   --state->recursion;
 
   return 0;
@@ -1109,7 +1133,9 @@ int json_get_array_size(struct json_parse_state_s *state) {
   /* skip leading '['. */
   state->offset++;
 
-  state->dom_size += sizeof(struct json_array_s);
+  if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_array_s), 1)) {
+    return 1;
+  }
 
   while (state->offset < size) {
     if (json_skip_all_skippables(state)) {
@@ -1122,7 +1148,9 @@ int json_get_array_size(struct json_parse_state_s *state) {
       /* skip trailing ']'. */
       state->offset++;
 
-      state->dom_size += sizeof(struct json_array_element_s) * elements;
+      if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_array_element_s), elements)) {
+        return 1;
+      }
 
       /* finished the object! */
       --state->recursion;
@@ -1179,7 +1207,9 @@ int json_get_number_size(struct json_parse_state_s *state) {
   int had_leading_digits = 0;
   const char *const src = state->src;
 
-  state->dom_size += sizeof(struct json_number_s);
+  if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_number_s), 1)) {
+    return 1;
+  }
 
   if ((json_parse_flags_allow_hexadecimal_numbers & flags_bitset) &&
       (offset + 1 < size) && ('0' == src[offset]) &&
@@ -1382,10 +1412,14 @@ int json_get_number_size(struct json_parse_state_s *state) {
     }
   }
 
-  state->data_size += offset - state->offset;
+  if (json_checked_add_size(state, &state->data_size, offset - state->offset, 1)) {
+    return 1;
+  }
 
   /* one more byte for null terminator ending the number string! */
-  state->data_size++;
+  if (json_checked_add_size(state, &state->data_size, 1, 1)) {
+    return 1;
+  }
 
   /* update offset. */
   state->offset = offset;
@@ -1403,9 +1437,13 @@ int json_get_value_size(struct json_parse_state_s *state,
   const size_t size = state->size;
 
   if (json_parse_flags_allow_location_information & flags_bitset) {
-    state->dom_size += sizeof(struct json_value_ex_s);
+    if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_value_ex_s), 1)) {
+      return 1;
+    }
   } else {
-    state->dom_size += sizeof(struct json_value_s);
+    if (json_checked_add_size(state, &state->dom_size, sizeof(struct json_value_s), 1)) {
+      return 1;
+    }
   }
 
   if (is_global_object) {
@@ -2162,7 +2200,13 @@ json_parse_ex(const void *src, size_t src_size, size_t flags_bitset,
   /* our total allocation is the combination of the dom and data sizes (we. */
   /* first encode the structure of the JSON, and then the data referenced by. */
   /* the JSON values). */
-  total_size = state.dom_size + state.data_size;
+  total_size = state.dom_size;
+  if (json_checked_add_size(&state, &total_size, state.data_size, 1)) {
+    if (result) {
+      result->error = state.error;
+    }
+    return json_null;
+  }
 
   if (json_null == alloc_func_ptr) {
     allocation = malloc(total_size);

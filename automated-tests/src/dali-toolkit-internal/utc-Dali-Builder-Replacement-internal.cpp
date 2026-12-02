@@ -68,3 +68,49 @@ int UtcDaliBuilderReplacementIsInsetsOptionalChildPresentP(void)
 
   END_TEST;
 }
+
+int UtcDaliBuilderReplacementNestedAndRepeatedValues(void)
+{
+  Property::Map constants;
+  constants.Insert("middle", "x{leaf}y");
+  constants.Insert("leaf", "1");
+  Replacement replacement(constants);
+
+  JsonParser parser = JsonParser::New();
+  DALI_TEST_CHECK(parser.Parse(R"({"value":"prefix:{middle}/{middle}:{leaf}"})"));
+  const auto result = replacement.IsString(*parser.GetRoot()->GetChild("value"));
+  DALI_TEST_CHECK(result && *result == "prefix:x1y/x1y:1");
+  END_TEST;
+}
+
+int UtcDaliBuilderReplacementExpansionLimits(void)
+{
+  Property::Map constants;
+  constants.Insert("x", "x");
+  constants.Insert("large", Dali::String(std::string(1024u * 1024u, 'x').c_str()));
+  Replacement replacement(constants);
+  auto expand = [&](const std::string& input)
+  {
+    JsonParser parser = JsonParser::New();
+    if(!parser.Parse("{\"value\":\"" + input + "\"}"))
+    {
+      return OptionalString{};
+    }
+    return replacement.IsString(*parser.GetRoot()->GetChild("value"));
+  };
+  std::string tokens = "!";
+  for(size_t i = 0u; i < 4096u; ++i)
+  {
+    tokens += "{x}";
+  }
+  auto result = expand(tokens);
+  DALI_TEST_CHECK(result && *result == "!" + std::string(4096u, 'x'));
+  tokens += "{x}";
+  result = expand(tokens);
+  DALI_TEST_CHECK(!result);
+  result = expand("!{large}");
+  DALI_TEST_CHECK(!result);
+  result = expand("!{undefined}");
+  DALI_TEST_CHECK(result && *result == "!{undefined}");
+  END_TEST;
+}

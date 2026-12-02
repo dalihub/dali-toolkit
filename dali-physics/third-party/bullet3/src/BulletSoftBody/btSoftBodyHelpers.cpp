@@ -14,6 +14,7 @@ subject to the following restrictions:
 */
 ///btSoftBodyHelpers.cpp by Nathanael Presson
 
+#include <climits>
 #include "btSoftBodyInternals.h"
 #include <stdio.h>
 #include <string>
@@ -1048,14 +1049,22 @@ btSoftBody* btSoftBodyHelpers::CreateFromTriMesh(btSoftBodyWorldInfo& worldInfo,
 												 const int* triangles,
 												 int ntriangles, bool randomizeConstraints)
 {
+	if (ntriangles < 0 || ntriangles > INT_MAX / 3)
+		return 0;
 	int maxidx = 0;
 	int i, j, ni;
 
 	for (i = 0, ni = ntriangles * 3; i < ni; ++i)
 	{
+		if (triangles[i] < 0)
+			return 0;
 		maxidx = btMax(triangles[i], maxidx);
 	}
+	if (maxidx == INT_MAX)
+		return 0;
 	++maxidx;
+	if (maxidx > INT_MAX / maxidx)
+		return 0;
 	btAlignedObjectArray<bool> chks;
 	btAlignedObjectArray<btVector3> vtx;
 	chks.resize(maxidx * maxidx, false);
@@ -1119,22 +1128,17 @@ btSoftBody* btSoftBodyHelpers::CreateFromConvexHull(btSoftBodyWorldInfo& worldIn
 	return (psb);
 }
 
-static int nextLine(const char* buffer)
+static size_t nextLine(const char* buffer)
 {
-	int numBytesRead = 0;
+	const size_t length = strcspn(buffer, "\n");
+	return length + (buffer[length] == '\n');
+}
 
-	while (*buffer != '\n')
-	{
-		buffer++;
-		numBytesRead++;
-	}
-
-	if (buffer[0] == 0x0a)
-	{
-		buffer++;
-		numBytesRead++;
-	}
-	return numBytesRead;
+static std::string readTetGenLine(const char*& cursor)
+{
+	const char* start = cursor;
+	cursor += nextLine(cursor);
+	return std::string(start, cursor);
 }
 
 /* Create from TetGen .ele, .face, .node data							*/
@@ -1151,21 +1155,29 @@ btSoftBody* btSoftBodyHelpers::CreateFromTetGenData(btSoftBodyWorldInfo& worldIn
 	int ndims = 0;
 	int nattrb = 0;
 	int hasbounds = 0;
-	int result = sscanf(node, "%d %d %d %d", &nnode, &ndims, &nattrb, &hasbounds);
-	result = sscanf(node, "%d %d %d %d", &nnode, &ndims, &nattrb, &hasbounds);
-	node += nextLine(node);
+	if (!node || sscanf(readTetGenLine(node).c_str(), "%d %d %d %d", &nnode, &ndims, &nattrb, &hasbounds) != 4 || nnode <= 0)
+		return 0;
+	int available = 0;
+	for (const char* row = node; *row && available < nnode; row += nextLine(row))
+		++available;
+	if (available < nnode)
+		return 0;
 
 	pos.resize(nnode);
+	btAlignedObjectArray<bool> nodeSeen;
+	nodeSeen.resize(nnode, false);
 	for (int i = 0; i < pos.size(); ++i)
 	{
 		int index = 0;
 		//int			bound=0;
 		float x, y, z;
-		sscanf(node, "%d %f %f %f", &index, &x, &y, &z);
+		if (sscanf(readTetGenLine(node).c_str(), "%d %f %f %f", &index, &x, &y, &z) != 4 ||
+			index < 0 || index >= nnode || nodeSeen[index])
+			return 0;
+		nodeSeen[index] = true;
 
 		//	sn>>index;
 		//	sn>>x;sn>>y;sn>>z;
-		node += nextLine(node);
 
 		//for(int j=0;j<nattrb;++j)
 		//	sn>>a;
@@ -1207,8 +1219,11 @@ if(face&&face[0])
 		int ntetra = 0;
 		int ncorner = 0;
 		int neattrb = 0;
-		sscanf(ele, "%d %d %d", &ntetra, &ncorner, &neattrb);
-		ele += nextLine(ele);
+		if (sscanf(readTetGenLine(ele).c_str(), "%d %d %d", &ntetra, &ncorner, &neattrb) != 3 || ntetra < 0)
+		{
+			delete psb;
+			return 0;
+		}
 
 		//se>>ntetra;se>>ncorner;se>>neattrb;
 		for (int i = 0; i < ntetra; ++i)
@@ -1218,8 +1233,19 @@ if(face&&face[0])
 
 			//se>>index;
 			//se>>ni[0];se>>ni[1];se>>ni[2];se>>ni[3];
-			sscanf(ele, "%d %d %d %d %d", &index, &ni[0], &ni[1], &ni[2], &ni[3]);
-			ele += nextLine(ele);
+			if (sscanf(readTetGenLine(ele).c_str(), "%d %d %d %d %d", &index, &ni[0], &ni[1], &ni[2], &ni[3]) != 5)
+			{
+				delete psb;
+				return 0;
+			}
+			for (int vertex : ni)
+			{
+				if (vertex < 0 || vertex >= nnode)
+				{
+					delete psb;
+					return 0;
+				}
+			}
 			//for(int j=0;j<neattrb;++j)
 			//	se>>a;
 			psb->appendTetra(ni[0], ni[1], ni[2], ni[3]);
@@ -1248,12 +1274,12 @@ btSoftBody* btSoftBodyHelpers::CreateFromVtkFile(btSoftBodyWorldInfo& worldInfo,
 {
 	std::ifstream fs;
 	fs.open(vtk_file);
-	btAssert(fs);
+	if (!fs)
+		return 0;
 
 	typedef btAlignedObjectArray<int> Index;
 	std::string line;
 	btAlignedObjectArray<btVector3> X;
-	btVector3 position;
 	btAlignedObjectArray<Index> indices;
 	bool reading_points = false;
 	bool reading_tets = false;
@@ -1272,16 +1298,16 @@ btSoftBody* btSoftBodyHelpers::CreateFromVtkFile(btSoftBodyWorldInfo& worldInfo,
 			reading_points = true;
 			reading_tets = false;
 			ss.ignore(128, ' ');  // ignore "POINTS"
-			ss >> n_points;
-			X.resize(n_points);
+			if (!(ss >> n_points) || n_points > INT_MAX || X.size() != 0)
+				return 0;
 		}
 		else if (line.substr(0, 5) == "CELLS")
 		{
 			reading_points = false;
 			reading_tets = true;
 			ss.ignore(128, ' ');  // ignore "CELLS"
-			ss >> n_tets;
-			indices.resize(n_tets);
+			if (!(ss >> n_tets) || n_tets > INT_MAX || indices.size() != 0)
+				return 0;
 		}
 		else if (line.substr(0, 10) == "CELL_TYPES")
 		{
@@ -1290,38 +1316,36 @@ btSoftBody* btSoftBodyHelpers::CreateFromVtkFile(btSoftBodyWorldInfo& worldInfo,
 		}
 		else if (reading_points)
 		{
-			btScalar p;
-			ss >> p;
-			position.setX(p);
-			ss >> p;
-			position.setY(p);
-			ss >> p;
-			position.setZ(p);
-			//printf("v %f %f %f\n", position.getX(), position.getY(), position.getZ());
-			X[x_count++] = position;
+			btScalar x, y, z;
+			if (x_count == n_points || !(ss >> x >> y >> z))
+				return 0;
+			X.push_back(btVector3(x, y, z));
+			++x_count;
 		}
 		else if (reading_tets)
 		{
 			int d;
-			ss >> d;
-			if (d != 4)
+			if (indices_count == n_tets || !(ss >> d) || d != 4)
 			{
 				printf("Load deformable failed: Only Tetrahedra are supported in VTK file.\n");
 				fs.close();
 				return 0;
 			}
-			ss.ignore(128, ' ');  // ignore "4"
 			Index tet;
 			tet.resize(4);
 			for (size_t i = 0; i < 4; i++)
 			{
-				ss >> tet[i];
+				if (!(ss >> tet[i]) || tet[i] < 0 || static_cast<size_t>(tet[i]) >= x_count)
+					return 0;
 				//printf("%d ", tet[i]);
 			}
 			//printf("\n");
-			indices[indices_count++] = tet;
+			indices.push_back(tet);
+			++indices_count;
 		}
 	}
+	if (!x_count || x_count != n_points || indices_count != n_tets)
+		return 0;
 	btSoftBody* psb = new btSoftBody(&worldInfo, n_points, &X[0], 0);
 
 	for (int i = 0; i < n_tets; ++i)

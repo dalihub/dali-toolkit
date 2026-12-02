@@ -20,6 +20,7 @@
 
 // EXTERNAL INCLUDES
 #include <dali/integration-api/debug.h>
+#include <algorithm>
 #include <climits> // for ULONG_MAX
 #include <functional>
 
@@ -271,20 +272,20 @@ void Initialize(CharacterSpacingCharacterRun& characterSpacingCharacterRun)
  *
  * @param[in,out] tag The tag.
  */
-void ParseAttributes(Tag& tag)
+void ParseAttributes(Tag& tag, const char* inputEnd)
 {
   if(tag.buffer == NULL)
   {
     return;
   }
 
-  tag.attributes.Resize(MAX_NUM_OF_ATTRIBUTES);
+  tag.attributes.Reserve(MAX_NUM_OF_ATTRIBUTES);
 
   // Find first the tag name.
   bool isQuotationOpen = false;
 
   const char*       tagBuffer    = tag.buffer;
-  const char* const tagEndBuffer = tagBuffer + tag.length;
+  const char* const tagEndBuffer = tagBuffer + std::min<size_t>(tag.length, inputEnd - tagBuffer);
   tag.length                     = 0u;
   for(; tagBuffer < tagEndBuffer; ++tagBuffer)
   {
@@ -303,7 +304,6 @@ void ParseAttributes(Tag& tag)
   SkipWhiteSpace(tagBuffer, tagEndBuffer);
 
   // Find the attributes.
-  unsigned int attributeIndex = 0u;
   const char*  nameBuffer     = NULL;
   const char*  valueBuffer    = NULL;
   Length       nameLength     = 0u;
@@ -325,18 +325,19 @@ void ParseAttributes(Tag& tag)
       if((NULL != nameBuffer) && (NULL != valueBuffer))
       {
         // Every time a white space is found, a new attribute is created and stored in the attributes vector.
-        Attribute& attribute = *(tag.attributes.Begin() + attributeIndex);
-        ++attributeIndex;
+        Attribute attribute;
 
         attribute.nameBuffer  = nameBuffer;
         attribute.valueBuffer = valueBuffer;
         attribute.nameLength  = nameLength;
         attribute.valueLength = valueLength;
+        tag.attributes.PushBack(attribute);
 
         nameBuffer  = NULL;
         valueBuffer = NULL;
         nameLength  = 0u;
-        valueLength = 0u;
+        valueLength        = 0u;
+        numberOfWhiteSpace = 0u;
 
         addToNameValue = true; // next read characters will be added to the name.
       }
@@ -407,17 +408,14 @@ void ParseAttributes(Tag& tag)
   if((NULL != nameBuffer) && (NULL != valueBuffer))
   {
     // Checks if the last attribute needs to be added.
-    Attribute& attribute = *(tag.attributes.Begin() + attributeIndex);
-    ++attributeIndex;
+    Attribute attribute;
 
     attribute.nameBuffer  = nameBuffer;
     attribute.valueBuffer = valueBuffer;
     attribute.nameLength  = nameLength;
     attribute.valueLength = valueLength;
+    tag.attributes.PushBack(attribute);
   }
-
-  // Resize the vector of attributes.
-  tag.attributes.Resize(attributeIndex);
 }
 
 /**
@@ -524,7 +522,7 @@ bool IsTag(const char*&      markupStringBuffer,
     // If the tag string has white spaces, then parse the attributes is needed.
     if(attributesFound)
     {
-      ParseAttributes(tag);
+      ParseAttributes(tag, markupStringBuffer - (isTag ? 1 : 0));
     }
   }
 
@@ -623,17 +621,15 @@ bool XHTMLNumericEntityToUtf8(const char* markupText, char* utf8)
  * @param[in] tag The tag we are currently processing
  * @param[in] characterIndex The current character index
  * @param[in/out] runIndex The run index
- * @param[in/out] tagReference The tagReference we should increment/decrement
  * @param[in] parameterSettingFunction This function will be called to set run specific parameters
  */
 template<typename RunType>
 void ProcessTagForRun(
   Vector<RunType>&                          runsContainer,
-  StyleStack<RunIndex>&                     styleStack,
+  Vector<RunIndex>&                        styleStack,
   const Tag&                                tag,
   const CharacterIndex                      characterIndex,
   RunIndex&                                 runIndex,
-  int&                                      tagReference,
   std::function<void(const Tag&, RunType&)> parameterSettingFunction)
 {
   if(!tag.isEndTag)
@@ -649,24 +645,13 @@ void ProcessTagForRun(
     // Push the run in the logical model.
     runsContainer.PushBack(run);
 
-    // Push the index of the run into the stack.
-    styleStack.Push(runIndex);
-
-    // Point the next free run.
-    ++runIndex;
-
-    // Increase reference
-    ++tagReference;
+    styleStack.PushBack(runIndex++);
   }
-  else
+  else if(!styleStack.Empty())
   {
-    if(tagReference > 0)
-    {
-      // Pop the top of the stack and set the number of characters of the run.
-      RunType& run                        = *(runsContainer.Begin() + styleStack.Pop());
-      run.characterRun.numberOfCharacters = characterIndex - run.characterRun.characterIndex;
-      --tagReference;
-    }
+    RunType& run                        = runsContainer[styleStack.Back()];
+    run.characterRun.numberOfCharacters = characterIndex - run.characterRun.characterIndex;
+    styleStack.Resize(styleStack.Count() - 1u);
   }
 }
 
@@ -1068,6 +1053,14 @@ void ProcessMarkupStringBuffer(
   unsigned char count        = GetUtf8Length(character);
   char          utf8[8];
 
+  if(count == 0u || count > markupStringEndBuffer - markupStringBuffer)
+  {
+    markupProcessData.markupProcessedText.push_back(WHITE_SPACE);
+    ++markupStringBuffer;
+    ++characterIndex;
+    return;
+  }
+
   // checking if contains XHTML entity or not
   const unsigned int len = GetXHTMLEntityLength(markupStringBuffer, markupStringEndBuffer);
 
@@ -1136,8 +1129,9 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
   const Length markupStringSize = markupString.size();
   markupProcessData.markupProcessedText.reserve(markupStringSize);
 
-  // Stores a struct with the index to the first character of the run, the type of run and its parameters.
-  StyleStack<RunIndex> styleStack;
+  // Each tag closes its own run, even after a different tag was opened.
+  Vector<RunIndex> colorStack, italicStack, underlineStack, boldStack, fontStack;
+  Vector<RunIndex> backgroundStack, strikethroughStack, paragraphStack, characterSpacingStack;
 
   // Stores a struct with the index to the first character of the color run & color font for the span.
   StyleStack<Span> spanStack;
@@ -1154,16 +1148,7 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
   RunIndex characterSpacingCharacterRunIndex = 0u;
 
   // check tag reference
-  int colorTagReference            = 0u;
-  int fontTagReference             = 0u;
-  int iTagReference                = 0u;
-  int bTagReference                = 0u;
-  int uTagReference                = 0u;
-  int backgroundTagReference       = 0u;
   int spanTagReference             = 0u;
-  int sTagReference                = 0u;
-  int pTagReference                = 0u;
-  int characterSpacingTagReference = 0u;
   int aTagReference                = 0u;
 
   // Give an initial default value to the model's vectors.
@@ -1190,13 +1175,13 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
       if(TokenComparison(MARKUP::TAG::COLOR, tag.buffer, tag.length))
       {
         ProcessTagForRun<ColorRun>(
-          markupProcessData.colorRuns, styleStack, tag, characterIndex, colorRunIndex, colorTagReference, [](const Tag& runTag, ColorRun& run)
+          markupProcessData.colorRuns, colorStack, tag, characterIndex, colorRunIndex, [](const Tag& runTag, ColorRun& run)
         { ProcessColorTag(runTag, run); });
       } // <color></color>
       else if(TokenComparison(MARKUP::TAG::ITALIC, tag.buffer, tag.length))
       {
         ProcessTagForRun<FontDescriptionRun>(
-          markupProcessData.fontRuns, styleStack, tag, characterIndex, fontRunIndex, iTagReference, [](const Tag&, FontDescriptionRun& fontRun)
+          markupProcessData.fontRuns, italicStack, tag, characterIndex, fontRunIndex, [](const Tag&, FontDescriptionRun& fontRun)
         {
           fontRun.slant        = TextAbstraction::FontSlant::ITALIC;
           fontRun.slantDefined = true;
@@ -1205,13 +1190,13 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
       else if(TokenComparison(MARKUP::TAG::UNDERLINE, tag.buffer, tag.length))
       {
         ProcessTagForRun<UnderlinedCharacterRun>(
-          markupProcessData.underlinedCharacterRuns, styleStack, tag, characterIndex, underlinedCharacterRunIndex, uTagReference, [](const Tag& runTag, UnderlinedCharacterRun& run)
+          markupProcessData.underlinedCharacterRuns, underlineStack, tag, characterIndex, underlinedCharacterRunIndex, [](const Tag& runTag, UnderlinedCharacterRun& run)
         { ProcessUnderlineTag(runTag, run); });
       } // <u></u>
       else if(TokenComparison(MARKUP::TAG::BOLD, tag.buffer, tag.length))
       {
         ProcessTagForRun<FontDescriptionRun>(
-          markupProcessData.fontRuns, styleStack, tag, characterIndex, fontRunIndex, bTagReference, [](const Tag&, FontDescriptionRun& fontRun)
+          markupProcessData.fontRuns, boldStack, tag, characterIndex, fontRunIndex, [](const Tag&, FontDescriptionRun& fontRun)
         {
           fontRun.weight        = TextAbstraction::FontWeight::BOLD;
           fontRun.weightDefined = true;
@@ -1220,7 +1205,7 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
       else if(TokenComparison(MARKUP::TAG::FONT, tag.buffer, tag.length))
       {
         ProcessTagForRun<FontDescriptionRun>(
-          markupProcessData.fontRuns, styleStack, tag, characterIndex, fontRunIndex, fontTagReference, [](const Tag& runTag, FontDescriptionRun& fontRun)
+          markupProcessData.fontRuns, fontStack, tag, characterIndex, fontRunIndex, [](const Tag& runTag, FontDescriptionRun& fontRun)
         { ProcessFontTag(runTag, fontRun); });
       } // <font></font>
       else if(TokenComparison(MARKUP::TAG::ANCHOR, tag.buffer, tag.length))
@@ -1258,7 +1243,7 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
       else if(TokenComparison(MARKUP::TAG::BACKGROUND, tag.buffer, tag.length))
       {
         ProcessTagForRun<ColorRun>(
-          markupProcessData.backgroundColorRuns, styleStack, tag, characterIndex, backgroundRunIndex, backgroundTagReference, [](const Tag& runTag, ColorRun& run)
+          markupProcessData.backgroundColorRuns, backgroundStack, tag, characterIndex, backgroundRunIndex, [](const Tag& runTag, ColorRun& run)
         { ProcessBackground(runTag, run); });
       }
       else if(TokenComparison(MARKUP::TAG::SPAN, tag.buffer, tag.length))
@@ -1283,20 +1268,20 @@ void ProcessMarkupString(const std::string& markupString, MarkupPropertyData& ma
       else if(TokenComparison(MARKUP::TAG::STRIKETHROUGH, tag.buffer, tag.length))
       {
         ProcessTagForRun<StrikethroughCharacterRun>(
-          markupProcessData.strikethroughCharacterRuns, styleStack, tag, characterIndex, strikethroughCharacterRunIndex, sTagReference, [](const Tag& runTag, StrikethroughCharacterRun& run)
+          markupProcessData.strikethroughCharacterRuns, strikethroughStack, tag, characterIndex, strikethroughCharacterRunIndex, [](const Tag& runTag, StrikethroughCharacterRun& run)
         { ProcessStrikethroughTag(runTag, run); });
       } // <s></s>
       else if(TokenComparison(MARKUP::TAG::PARAGRAPH, tag.buffer, tag.length))
       {
         ProcessParagraphTag(markupProcessData, tag, (markupStringBuffer == markupStringEndBuffer), characterIndex);
         ProcessTagForRun<BoundedParagraphRun>(
-          markupProcessData.boundedParagraphRuns, styleStack, tag, characterIndex, boundedParagraphRunIndex, pTagReference, [](const Tag& runTag, BoundedParagraphRun& run)
+          markupProcessData.boundedParagraphRuns, paragraphStack, tag, characterIndex, boundedParagraphRunIndex, [](const Tag& runTag, BoundedParagraphRun& run)
         { ProcessAttributesOfParagraphTag(runTag, run); });
       } // <p></p>
       else if(TokenComparison(MARKUP::TAG::CHARACTER_SPACING, tag.buffer, tag.length))
       {
         ProcessTagForRun<CharacterSpacingCharacterRun>(
-          markupProcessData.characterSpacingCharacterRuns, styleStack, tag, characterIndex, characterSpacingCharacterRunIndex, characterSpacingTagReference, [](const Tag& runTag, CharacterSpacingCharacterRun& run)
+          markupProcessData.characterSpacingCharacterRuns, characterSpacingStack, tag, characterIndex, characterSpacingCharacterRunIndex, [](const Tag& runTag, CharacterSpacingCharacterRun& run)
         { ProcessCharacterSpacingTag(runTag, run); });
       } // <char-spacing></char-spacing>
     } // end if( IsTag() )

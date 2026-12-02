@@ -862,6 +862,10 @@ void SceneDefinition::ConfigureSkinningShaders(const ResourceBundle&            
     Index boneIdx = 0;
     for(auto& joint : skeleton.mJoints)
     {
+      if(joint.mNodeIdx >= GetNodeCount())
+      {
+        continue;
+      }
       auto      node      = GetNode(joint.mNodeIdx);
       ModelNode modelNode = ModelNode::DownCast(rootActor.FindChildByName(node->mName));
       if(!modelNode)

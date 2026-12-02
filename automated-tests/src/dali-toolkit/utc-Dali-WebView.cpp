@@ -19,12 +19,12 @@
 #include <iostream>
 
 #include <dali-toolkit-test-suite-utils.h>
+#include <dali-toolkit/devel-api/controls/control-devel.h>
+#include <dali-toolkit/devel-api/visual-factory/visual-base.h>
+#include <dali-toolkit/public-api/controls/control-impl.h>
+#include <dali/integration-api/string-utils.h>
 #include <test-native-image.h>
 #include <toolkit-web-engine.h>
-#include <dali-toolkit/devel-api/controls/control-devel.h>
-#include <dali-toolkit/public-api/controls/control-impl.h>
-#include <dali-toolkit/devel-api/visual-factory/visual-base.h>
-#include <dali/integration-api/string-utils.h>
 #include "dali-toolkit-test-utils/toolkit-timer.h"
 
 #include <dali-toolkit/devel-api/controls/web-view/web-back-forward-list.h>
@@ -2972,10 +2972,41 @@ int UtcDaliWebViewRegisterPlaybackVideoPausedCallback(void)
   END_TEST;
 }
 
+int UtcDaliWebViewFrameFollowsNativeImagePreMultiplied(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("The web view blends a frame as the web engine's native image declares it");
+
+  // A web engine declares its frames as pre-multiplied; an image that declares nothing is not.
+  for(const bool declared : {true, false})
+  {
+    WebView view = WebView::New();
+    view.SetProperty(Actor::Property::SIZE, Vector2(160.0f, 90.0f));
+    application.GetScene().Add(view);
+    application.SendNotification();
+    application.Render();
+
+    auto nativeImage                 = TestNativeImage::New(160u, 90u);
+    nativeImage->mAlphaPreMultiplied = declared;
+    Test::WebEngine::SetNativeImageInterface(nativeImage);
+    view.LoadUrl(TEST_URL1);
+    Test::EmitGlobalTimerSignal();
+    application.SendNotification();
+    application.Render();
+
+    DALI_TEST_EQUALS(view.GetRendererCount(), 1u, TEST_LOCATION);
+    DALI_TEST_EQUALS(view.GetRendererAt(0u).GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), declared, TEST_LOCATION);
+
+    application.GetScene().Remove(view);
+  }
+
+  END_TEST;
+}
+
 int UtcDaliWebViewNativeImageInterfaceRendering(void)
 {
   ToolkitTestApplication application;
-  WebView view = WebView::New();
+  WebView                view = WebView::New();
   view.SetProperty(Actor::Property::SIZE, Vector2(160.0f, 90.0f));
   application.GetScene().Add(view);
   application.SendNotification();
@@ -2990,7 +3021,7 @@ int UtcDaliWebViewNativeImageInterfaceRendering(void)
   application.Render();
 
   auto& controlImpl = Toolkit::GetImplementation(view);
-  auto visual = DevelControl::GetVisual(controlImpl, WebView::Property::URL);
+  auto  visual      = DevelControl::GetVisual(controlImpl, WebView::Property::URL);
   DALI_TEST_CHECK(visual);
   Vector2 naturalSize;
   visual.GetNaturalSize(naturalSize);

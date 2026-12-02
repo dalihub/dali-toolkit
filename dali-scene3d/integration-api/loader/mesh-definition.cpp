@@ -32,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <locale>
+#include <limits>
 #include <type_traits>
 
 using Dali::Integration::ToDaliString;
@@ -119,35 +120,47 @@ bool ReadBlob(const MeshDefinition::Blob& descriptor, std::istream& source, uint
   {
     return !!source.read(reinterpret_cast<char*>(target), static_cast<std::streamsize>(static_cast<size_t>(descriptor.mLength)));
   }
-  else
+  if(descriptor.mElementSizeHint == 0u || descriptor.mStride < descriptor.mElementSizeHint ||
+     descriptor.mLength % descriptor.mElementSizeHint != 0u)
   {
-    if(descriptor.mStride > descriptor.mElementSizeHint)
-    {
-      const uint32_t diff      = descriptor.mStride - descriptor.mElementSizeHint;
-      uint32_t       readSize  = 0;
-      uint32_t       totalSize = (descriptor.mLength / descriptor.mElementSizeHint) * descriptor.mStride;
-      while(readSize < totalSize &&
-            source.read(reinterpret_cast<char*>(target), descriptor.mElementSizeHint))
-      {
-        readSize += descriptor.mStride;
-        target += descriptor.mElementSizeHint;
-        source.seekg(static_cast<std::streamoff>(static_cast<std::size_t>(diff)), std::istream::cur);
-      }
-      return readSize == totalSize;
-    }
+    return false;
   }
-  return false;
+
+  const auto padding = descriptor.mStride - descriptor.mElementSizeHint;
+  const auto count   = descriptor.mLength / descriptor.mElementSizeHint;
+  for(uint32_t i = 0u; i < count; ++i)
+  {
+    if(!source.read(reinterpret_cast<char*>(target), descriptor.mElementSizeHint))
+    {
+      return false;
+    }
+    target += descriptor.mElementSizeHint;
+    source.seekg(padding, std::istream::cur);
+  }
+  return true;
 }
 
 template<typename T>
-void ReadValues(const std::vector<uint8_t>& valuesBuffer, const std::vector<uint8_t>& indicesBuffer, uint8_t* target, uint32_t count, uint32_t elementSizeHint)
+bool ReadValues(const std::vector<uint8_t>& valuesBuffer, const std::vector<uint8_t>& indicesBuffer, uint8_t* target, size_t targetSize, uint32_t count, uint32_t elementSize)
 {
-  const T* const indicesPtr = reinterpret_cast<const T* const>(indicesBuffer.data());
+  if(elementSize == 0u || count > indicesBuffer.size() / sizeof(T) || count > valuesBuffer.size() / elementSize)
+  {
+    return false;
+  }
+
+  const T* const indicesPtr = reinterpret_cast<const T*>(indicesBuffer.data());
+  const size_t   targetCount = targetSize / elementSize;
   for(uint32_t index = 0u; index < count; ++index)
   {
-    uint32_t valuesIndex = indicesPtr[index] * elementSizeHint;
-    memcpy(target + valuesIndex, &valuesBuffer[index * elementSizeHint], elementSizeHint);
+    if(indicesPtr[index] >= targetCount)
+    {
+      return false;
+    }
+    memcpy(target + static_cast<size_t>(indicesPtr[index]) * elementSize,
+           valuesBuffer.data() + static_cast<size_t>(index) * elementSize,
+           elementSize);
   }
+  return true;
 }
 
 bool ReadAccessor(const MeshDefinition::Accessor& accessor, std::istream& source, uint8_t* target, Dali::Vector<uint32_t>* sparseIndices)
@@ -189,6 +202,12 @@ bool ReadAccessor(const MeshDefinition::Accessor& accessor, std::istream& source
       return false;
     }
 
+    if(indices.mElementSizeHint == 0u || values.mElementSizeHint == 0u ||
+       accessor.mSparse->mCount > indicesBufferSize / indices.mElementSizeHint ||
+       accessor.mSparse->mCount > valuesBufferSize / values.mElementSizeHint)
+    {
+      return false;
+    }
     // If non-null sparse indices vector, prepare it for output
     if(sparseIndices)
     {
@@ -199,18 +218,24 @@ bool ReadAccessor(const MeshDefinition::Accessor& accessor, std::istream& source
     {
       case 1u:
       {
-        ReadValues<uint8_t>(valuesBuffer, indicesBuffer, target, accessor.mSparse->mCount, values.mElementSizeHint);
+        if(!ReadValues<uint8_t>(valuesBuffer, indicesBuffer, target, accessor.mBlob.GetBufferSize(), accessor.mSparse->mCount, values.mElementSizeHint))
+        {
+          return false;
+        }
         if(sparseIndices)
         {
           // convert 8-bit indices into 32-bit
-          std::transform(indicesBuffer.begin(), indicesBuffer.end(), sparseIndices->begin(), [](const uint8_t& value)
+          std::transform(indicesBuffer.begin(), indicesBuffer.begin() + accessor.mSparse->mCount, sparseIndices->begin(), [](const uint8_t& value)
           { return uint32_t(value); });
         }
         break;
       }
       case 2u:
       {
-        ReadValues<uint16_t>(valuesBuffer, indicesBuffer, target, accessor.mSparse->mCount, values.mElementSizeHint);
+        if(!ReadValues<uint16_t>(valuesBuffer, indicesBuffer, target, accessor.mBlob.GetBufferSize(), accessor.mSparse->mCount, values.mElementSizeHint))
+        {
+          return false;
+        }
         if(sparseIndices)
         {
           // convert 16-bit indices into 32-bit
@@ -226,16 +251,19 @@ bool ReadAccessor(const MeshDefinition::Accessor& accessor, std::istream& source
       }
       case 4u:
       {
-        ReadValues<uint32_t>(valuesBuffer, indicesBuffer, target, accessor.mSparse->mCount, values.mElementSizeHint);
+        if(!ReadValues<uint32_t>(valuesBuffer, indicesBuffer, target, accessor.mBlob.GetBufferSize(), accessor.mSparse->mCount, values.mElementSizeHint))
+        {
+          return false;
+        }
         if(sparseIndices)
         {
-          std::copy(indicesBuffer.begin(), indicesBuffer.end(), reinterpret_cast<uint8_t*>(sparseIndices->Data()));
+          std::copy_n(indicesBuffer.begin(), static_cast<size_t>(accessor.mSparse->mCount) * sizeof(uint32_t), reinterpret_cast<uint8_t*>(sparseIndices->Data()));
         }
         break;
       }
       default:
       {
-        DALI_ASSERT_DEBUG(!"Unsupported type for an index");
+        return false;
       }
     }
   }
@@ -323,6 +351,10 @@ bool GenerateNormals(MeshDefinition::RawData& raw)
   IndexProviderType getIndex(raw.mIndices.Data());
 
   const uint32_t numIndices = raw.mIndices.Empty() ? attribs[0].mNumElements : static_cast<uint32_t>(raw.mIndices.Size() / (sizeof(IndexType) / sizeof(uint16_t)));
+  if(numIndices % 3u != 0u)
+  {
+    return false;
+  }
 
   auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
 
@@ -332,6 +364,10 @@ bool GenerateNormals(MeshDefinition::RawData& raw)
   for(uint32_t i = 0; i < numIndices; i += 3)
   {
     IndexType indices[]{getIndex(), getIndex(), getIndex()};
+    if(indices[0] >= attribs[0].mNumElements || indices[1] >= attribs[0].mNumElements || indices[2] >= attribs[0].mNumElements)
+    {
+      return false;
+    }
     Vector3   pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
 
     Vector3 a = pos[1] - pos[0];
@@ -373,6 +409,12 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
     return false;
   }
 
+  if(attribs[1].mNumElements != attribs[0].mNumElements ||
+     (hasUvs && attribs[2].mNumElements != attribs[0].mNumElements))
+  {
+    return false;
+  }
+
   Dali::Vector<uint8_t> buffer(attribs[0].mNumElements * sizeof(T));
   auto                  tangents = reinterpret_cast<T*>(buffer.Data());
 
@@ -381,6 +423,10 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
     IndexProviderType getIndex(raw.mIndices.Data());
 
     const uint32_t numIndices = raw.mIndices.Empty() ? attribs[0].mNumElements : static_cast<uint32_t>(raw.mIndices.Size() / (sizeof(IndexType) / sizeof(uint16_t)));
+    if(numIndices % 3u != 0u)
+    {
+      return false;
+    }
 
     auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
     auto* uvs       = reinterpret_cast<const Vector2*>(attribs[2].mData.Data());
@@ -388,6 +434,10 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
     for(uint32_t i = 0; i < numIndices; i += 3)
     {
       IndexType indices[]{getIndex(), getIndex(), getIndex()};
+      if(indices[0] >= attribs[0].mNumElements || indices[1] >= attribs[0].mNumElements || indices[2] >= attribs[0].mNumElements)
+      {
+        return false;
+      }
       Vector3   pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
       Vector2   uv[]{uvs[indices[0]], uvs[indices[1]], uvs[indices[2]]};
 
@@ -610,7 +660,7 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.deltas.mBlob.mMin, blendShape.deltas.mBlob.mMax, blendShape.mFlags & MeshDefinition::POSITIONS_MASK);
         }
 
-        blendShape.deltas.mBlob.ApplyMinMax(numVector3, reinterpret_cast<float*>(buffer.Data()), &sparseIndices);
+        blendShape.deltas.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh.
         // Find the max distance to normalize the deltas.
@@ -683,7 +733,7 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.normals.mBlob.mMin, blendShape.normals.mBlob.mMax, blendShape.mFlags & MeshDefinition::NORMALS_MASK);
         }
 
-        blendShape.normals.mBlob.ApplyMinMax(numVector3, reinterpret_cast<float*>(buffer.Data()), &sparseIndices);
+        blendShape.normals.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh, and translate to make all values positive.
         const Vector3* const deltasBuffer  = reinterpret_cast<const Vector3* const>(buffer.Data());
@@ -758,7 +808,7 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.tangents.mBlob.mMin, blendShape.tangents.mBlob.mMax, blendShape.mFlags & MeshDefinition::TANGENTS_MASK);
         }
 
-        blendShape.tangents.mBlob.ApplyMinMax(numVector3, reinterpret_cast<float*>(buffer.Data()), &sparseIndices);
+        blendShape.tangents.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh, and translate to make all values positive.
         const Vector3* const deltasBuffer  = reinterpret_cast<const Vector3* const>(buffer.Data());
@@ -989,7 +1039,7 @@ uint32_t LoadPositions(LoadAccessorInputs positionsInput, bool hasBlendShape)
     }
     else
     {
-      positionsInput.accessor.mBlob.ApplyMinMax(numVector3, reinterpret_cast<float*>(buffer.Data()));
+      positionsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
     }
 
     if(hasBlendShape)
@@ -1049,7 +1099,7 @@ bool LoadNormals(LoadAccessorInputs normalsInput, bool isTriangles, uint32_t pos
       GetDequantizedMinMax(normalsInput.accessor.mBlob.mMin, normalsInput.accessor.mBlob.mMax, normalsInput.flags & MeshDefinition::FlagMasks::NORMALS_MASK);
     }
 
-    normalsInput.accessor.mBlob.ApplyMinMax(numVector3, reinterpret_cast<float*>(buffer.Data()));
+    normalsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
     normalsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aNormal", Property::VECTOR3, numVector3, std::move(buffer)});
   }
@@ -1131,7 +1181,7 @@ void LoadTextureCoordinates(LoadAccessorListInputs textureCoordinatesInput)
       GetDequantizedMinMax(texCoords.mBlob.mMin, texCoords.mBlob.mMax, textureCoordinatesInput.flags & MeshDefinition::FlagMasks::TEXCOORDS_MASK);
     }
 
-    texCoords.mBlob.ApplyMinMax(static_cast<uint32_t>(uvCount), reinterpret_cast<float*>(buffer.Data()));
+    texCoords.mBlob.ApplyMinMax(2u, static_cast<uint32_t>(uvCount), reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
     textureCoordinatesInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aTexCoord", Property::VECTOR2, static_cast<uint32_t>(uvCount), std::move(buffer)});
   }
 }
@@ -1185,7 +1235,7 @@ void LoadTangents(LoadAccessorInputs tangentsInput, bool hasNormals, bool hasUvs
       GetDequantizedMinMax(tangentsInput.accessor.mBlob.mMin, tangentsInput.accessor.mBlob.mMax, tangentsInput.flags & MeshDefinition::FlagMasks::TANGENTS_MASK);
     }
 
-    tangentsInput.accessor.mBlob.ApplyMinMax(numTangents, reinterpret_cast<float*>(buffer.Data()));
+    tangentsInput.accessor.mBlob.ApplyMinMax(componentCount, numTangents, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
     tangentsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aTangent", tangentType, static_cast<uint32_t>(numTangents), std::move(buffer)});
   }
@@ -1243,7 +1293,8 @@ void LoadColors(LoadAccessorListInputs colorsInput)
       {
         ExceptionFlinger(ASSERT_LOCATION) << "Failed to read colors from '" << path << "'.";
       }
-      colorsInput.accessors[0].mBlob.ApplyMinMax(bufferSize / propertySize, reinterpret_cast<float*>(buffer.Data()));
+      colorsInput.accessors[0].mBlob.ApplyMinMax(propertySize / sizeof(float), bufferSize / propertySize,
+                                               reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
       colorsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aVertexColor", propertyType, static_cast<uint32_t>(bufferSize / propertySize), std::move(buffer)});
     }
@@ -1307,10 +1358,14 @@ void LoadBlendShapes(MeshDefinition::RawData& rawData, Dali::Vector<MeshDefiniti
       CalculateTextureSize(totalTextureSize, textureWidth, textureHeight);
       calculateGltf2BlendShapes = true;
     }
-    else if(fileStream)
+    else
     {
       uint16_t header[2u];
-      ReadBlob(blendShapeHeader, *fileStream, reinterpret_cast<uint8_t*>(header));
+      if(!fileStream || blendShapeHeader.GetBufferSize() != sizeof(header) ||
+         !ReadBlob(blendShapeHeader, *fileStream, reinterpret_cast<uint8_t*>(header)))
+      {
+        throw std::ios_base::failure("Invalid blend shape header");
+      }
       textureWidth  = header[0u];
       textureHeight = header[1u];
     }
@@ -1403,8 +1458,19 @@ void MeshDefinition::Blob::ComputeMinMax(Dali::Vector<float>& min, Dali::Vector<
 
 void MeshDefinition::Blob::ApplyMinMax(const Dali::Vector<float>& min, const Dali::Vector<float>& max, uint32_t count, float* values, Dali::Vector<uint32_t>* sparseIndices)
 {
-  DALI_ASSERT_DEBUG(max.Size() == min.Size() || max.Size() * min.Size() == 0);
   const auto numComponents = Max(min.Size(), max.Size());
+  ApplyMinMax(min, max, numComponents, count, values, std::numeric_limits<size_t>::max());
+}
+
+void MeshDefinition::Blob::ApplyMinMax(const Dali::Vector<float>& min, const Dali::Vector<float>& max,
+                                       uint32_t numComponents, uint32_t count, float* values, size_t valueCount)
+{
+  if(!values || count == 0u || numComponents == 0u || count > valueCount / numComponents ||
+     (!min.Empty() && min.Size() != numComponents) ||
+     (!max.Empty() && max.Size() != numComponents))
+  {
+    return;
+  }
 
   using ClampFn   = void (*)(const float*, const float*, uint32_t, float&);
   ClampFn clampFn = min.Empty() ? (max.Empty() ? static_cast<ClampFn>(nullptr) : [](const float* minValues, const float* maxValues, uint32_t i, float& value)
@@ -1419,7 +1485,7 @@ void MeshDefinition::Blob::ApplyMinMax(const Dali::Vector<float>& min, const Dal
     return;
   }
 
-  auto end = values + count * numComponents;
+  auto end = values + static_cast<size_t>(count) * numComponents;
   while(values != end)
   {
     auto     nextElement = values + numComponents;
@@ -1456,6 +1522,11 @@ void MeshDefinition::Blob::ComputeMinMax(uint32_t numComponents, uint32_t count,
 void MeshDefinition::Blob::ApplyMinMax(uint32_t count, float* values, Dali::Vector<uint32_t>* sparseIndices) const
 {
   ApplyMinMax(mMin, mMax, count, values, sparseIndices);
+}
+
+void MeshDefinition::Blob::ApplyMinMax(uint32_t numComponents, uint32_t count, float* values, size_t valueCount) const
+{
+  ApplyMinMax(mMin, mMax, numComponents, count, values, valueCount);
 }
 
 void MeshDefinition::RawData::Attrib::AttachBuffer(Geometry& g) const

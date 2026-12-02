@@ -51,10 +51,12 @@ void processFontAttributeValue(char value[], const Attribute& attribute)
 
 void ProcessFontFamily(const Attribute& attribute, FontDescriptionRun& fontRun)
 {
+  auto* familyName = new char[attribute.valueLength];
+  memcpy(familyName, attribute.valueBuffer, attribute.valueLength);
+  delete[] fontRun.familyName;
   fontRun.familyDefined = true;
   fontRun.familyLength  = attribute.valueLength;
-  fontRun.familyName    = new char[fontRun.familyLength];
-  memcpy(fontRun.familyName, attribute.valueBuffer, fontRun.familyLength);
+  fontRun.familyName    = familyName;
   // The memory is freed when the font run is removed from the logical model.
 }
 

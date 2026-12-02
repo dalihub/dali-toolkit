@@ -137,6 +137,65 @@ int UtcDaliTextureManagerAddRemoveP(void)
   END_TEST;
 }
 
+int UtcDaliTextureManagerAddTexturePreMultipliedP(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A pre-multiplied declaration made to AddTexture is recorded on the image texture");
+
+  Texture declared = Texture::New(TextureType::TEXTURE_2D, Pixel::RGBA8888, 4u, 4u);
+  DALI_TEST_CHECK(!declared.IsAlphaPreMultiplied());
+  String declaredUrl = TextureManager::AddTexture(declared, true);
+  DALI_TEST_CHECK(declared.IsAlphaPreMultiplied());
+
+  tet_infoline("Without a declaration the texture keeps what it declares itself");
+  Texture undeclared    = Texture::New(TextureType::TEXTURE_2D, Pixel::RGBA8888, 4u, 4u);
+  String  undeclaredUrl = TextureManager::AddTexture(undeclared);
+  DALI_TEST_CHECK(!undeclared.IsAlphaPreMultiplied());
+  String keptUrl = TextureManager::AddTexture(declared, false);
+  DALI_TEST_CHECK(declared.IsAlphaPreMultiplied());
+
+  tet_infoline("The image is the first texture of a texture set, so only that one is marked");
+  Texture    image      = Texture::New(TextureType::TEXTURE_2D, Pixel::RGBA8888, 4u, 4u);
+  Texture    mask       = Texture::New(TextureType::TEXTURE_2D, Pixel::L8, 4u, 4u);
+  TextureSet textureSet = TextureSet::New();
+  textureSet.SetTexture(0u, image);
+  textureSet.SetTexture(1u, mask);
+  String textureSetUrl = TextureManager::AddTexture(textureSet, true);
+  DALI_TEST_CHECK(image.IsAlphaPreMultiplied());
+  DALI_TEST_CHECK(!mask.IsAlphaPreMultiplied());
+
+  DALI_TEST_CHECK(TextureManager::RemoveTexture(declaredUrl));
+  DALI_TEST_CHECK(TextureManager::RemoveTexture(undeclaredUrl));
+  DALI_TEST_CHECK(TextureManager::RemoveTexture(keptUrl));
+  DALI_TEST_CHECK(TextureManager::RemoveTexture(textureSetUrl));
+
+  END_TEST;
+}
+
+int UtcDaliTextureManagerAddTexturePreMultipliedN(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A texture set without an image texture has nothing to record a pre-multiplied declaration on");
+
+  TextureSet emptyHandle;
+  String     emptyHandleUrl = TextureManager::AddTexture(emptyHandle, true);
+  DALI_TEST_CHECK(emptyHandleUrl.Size() > 0u);
+
+  TextureSet noTexture    = TextureSet::New();
+  String     noTextureUrl = TextureManager::AddTexture(noTexture, true);
+  DALI_TEST_CHECK(noTextureUrl.Size() > 0u);
+
+  Texture    mask           = Texture::New(TextureType::TEXTURE_2D, Pixel::L8, 4u, 4u);
+  TextureSet emptyFirstSlot = TextureSet::New();
+  emptyFirstSlot.SetTexture(1u, mask);
+  DALI_TEST_EQUALS(emptyFirstSlot.GetTextureCount(), static_cast<size_t>(2u), TEST_LOCATION);
+  String emptyFirstSlotUrl = TextureManager::AddTexture(emptyFirstSlot, true);
+  DALI_TEST_CHECK(emptyFirstSlotUrl.Size() > 0u);
+  DALI_TEST_CHECK(!mask.IsAlphaPreMultiplied());
+
+  END_TEST;
+}
+
 int UtcDaliTextureManagerAddN(void)
 {
   ToolkitTestApplication application;

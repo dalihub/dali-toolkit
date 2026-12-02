@@ -71,11 +71,10 @@ class NavMeshHeader10:
         self.bufferHeaderSize = 0
         self.endianness = 0 # TODO
 
-        with tempfile.TemporaryDirectory() as temp_dir:
-            self.tempDir = temp_dir
+        self.temporaryDirectory = tempfile.TemporaryDirectory()
+        self.tempDir = self.temporaryDirectory.name
 
-        print(temp_dir)
-        os.makedirs(temp_dir, exist_ok=True)
+        print(self.tempDir)
         return
 
     def Process(self):

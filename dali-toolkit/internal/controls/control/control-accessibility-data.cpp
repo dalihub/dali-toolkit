@@ -19,8 +19,13 @@
 #include "control-accessibility-data.h"
 
 // EXTERNAL INCLUDES
+#include <algorithm>
+#include <vector>
+
+#include <dali/devel-api/actors/actor-devel.h>
 #include <dali/devel-api/object/type-registry-helper.h>
 #include <dali/integration-api/debug.h>
+#include <dali/integration-api/scene.h>
 #include <dali/integration-api/string-utils.h>
 
 // INTERNAL INCLUDES
@@ -43,37 +48,24 @@ static constexpr const char* READING_INFO_TYPE_DESCRIPTION    = "description";
 static constexpr const char* READING_INFO_TYPE_STATE          = "state";
 static constexpr const char* READING_INFO_TYPE_SEPARATOR      = "|";
 
-Dali::Bounds GetShowingGeometry(Dali::Bounds rect, Dali::Toolkit::DevelControl::ControlAccessible* accessible)
+Dali::Bounds IntersectGeometry(const Dali::Bounds& rect, const Dali::Bounds& parent)
 {
-  Bounds  parentRect;
-  Vector2 currentPosition;
-  auto    parent = dynamic_cast<Toolkit::DevelControl::ControlAccessible*>(accessible->GetParent());
-
-  while(parent)
-  {
-    parentRect = parent->GetExtents(Dali::Devel::Accessibility::CoordinateType::WINDOW);
-
-    currentPosition.x = rect.x;
-    currentPosition.y = rect.y;
-
-    rect.x      = rect.x > parentRect.x ? rect.x : parentRect.x;
-    rect.y      = rect.y > parentRect.y ? rect.y : parentRect.y;
-    rect.width  = currentPosition.x + rect.width < parentRect.x + parentRect.width ? currentPosition.x + rect.width - rect.x : parentRect.x + parentRect.width - rect.x;
-    rect.height = currentPosition.y + rect.height < parentRect.y + parentRect.height ? currentPosition.y + rect.height - rect.y : parentRect.y + parentRect.height - rect.y;
-
-    if(rect.width < 0 || rect.height < 0)
-    {
-      return rect;
-    }
-
-    parent = dynamic_cast<Toolkit::DevelControl::ControlAccessible*>(parent->GetParent());
-  }
-
-  return rect;
+  const float x = std::max(rect.x, parent.x);
+  const float y = std::max(rect.y, parent.y);
+  return {x, y, std::min(rect.x + rect.width, parent.x + parent.width) - x,
+          std::min(rect.y + rect.height, parent.y + parent.height) - y};
 }
-static bool IsShowingGeometryOnScreen(Dali::Bounds rect)
+
+// The default highlight nine-patch has a 5px fixed region on each side.
+constexpr float MIN_HIGHLIGHT_SIZE = 10.0f;
+
+Dali::Bounds GetWindowHighlightBounds(const Dali::Bounds& item, const Dali::Bounds& viewport)
 {
-  return rect.width > 0 && rect.height > 0;
+  const auto overlap = IntersectGeometry(item, viewport);
+  const auto width   = std::clamp(overlap.width, std::min(MIN_HIGHLIGHT_SIZE, viewport.width), viewport.width);
+  const auto height  = std::clamp(overlap.height, std::min(MIN_HIGHLIGHT_SIZE, viewport.height), viewport.height);
+  return {std::clamp(overlap.x, viewport.x, viewport.x + (viewport.width - width)),
+          std::clamp(overlap.y, viewport.y, viewport.y + (viewport.height - height)), width, height};
 }
 
 static constexpr uint32_t DEFAULT_READING_INFO_TYPES_RAW_DATA = (1u << static_cast<uint32_t>(Dali::Integration::Accessibility::ReadingInfoType::NAME)) |
@@ -88,6 +80,46 @@ static constexpr uint32_t DEFAULT_DEVEL_CONTROL_ACCESSIBILITY_STATES_RAW_DATA = 
                                                                                 (0u << static_cast<uint32_t>(Accessibility::State::EXPANDED));
 
 } // unnamed namespace
+
+Actor FindHighlightClippingAncestor(Actor item)
+{
+  for(auto parent = item.GetParent(); parent; parent = parent.GetParent())
+  {
+    const auto mode = parent.GetProperty<int32_t>(Actor::Property::CLIPPING_MODE);
+    if(mode == ClippingMode::CLIP_CHILDREN ||
+       (mode == ClippingMode::CLIP_TO_BOUNDING_BOX && parent.GetProperty<int32_t>(Actor::Property::DRAW_MODE) != DrawMode::OVERLAY_2D))
+    {
+      return parent;
+    }
+  }
+  return {};
+}
+
+// A narrow or fully clipped inner container must not leave the overlay without
+// room for the minimum outline. Keep the enclosing bounds on the affected axis.
+Dali::Bounds Control::AccessibilityData::GetHighlightViewport(Dali::Bounds viewport, Actor item)
+{
+  std::vector<Dali::Bounds> ancestors;
+  for(auto parent = FindHighlightClippingAncestor(item); parent; parent = FindHighlightClippingAncestor(parent))
+  {
+    ancestors.push_back(parent.CalculateCurrentScreenBounds());
+  }
+  for(auto parent = ancestors.rbegin(); parent != ancestors.rend(); ++parent)
+  {
+    const auto overlap = IntersectGeometry(viewport, *parent);
+    if(overlap.width >= MIN_HIGHLIGHT_SIZE)
+    {
+      viewport.x     = overlap.x;
+      viewport.width = overlap.width;
+    }
+    if(overlap.height >= MIN_HIGHLIGHT_SIZE)
+    {
+      viewport.y      = overlap.y;
+      viewport.height = overlap.height;
+    }
+  }
+  return viewport;
+}
 
 Control::AccessibilityData::AccessibilityData(ControlImpl& controlImpl)
 : mAccessibilityGetNameSignal(),
@@ -120,13 +152,53 @@ void Control::AccessibilityData::CheckHighlightedObjectGeometry()
   {
     auto lastPosition   = accessible->GetLastPosition();
     auto accessibleRect = accessible->GetExtents(Dali::Devel::Accessibility::CoordinateType::WINDOW);
-    auto rect           = GetShowingGeometry(accessibleRect, accessible.Get());
+    auto rect           = accessibleRect;
+    auto overlay        = mClippedHighlightOverlay.GetHandle();
+    for(auto* parent = dynamic_cast<Toolkit::DevelControl::ControlAccessible*>(accessible->GetParent());
+        parent; parent = dynamic_cast<Toolkit::DevelControl::ControlAccessible*>(parent->GetParent()))
+    {
+      auto bounds = parent->GetExtents(Dali::Devel::Accessibility::CoordinateType::WINDOW);
+      rect = IntersectGeometry(rect, bounds);
+      if(rect.width < 0.0f || rect.height < 0.0f)
+      {
+        break;
+      }
+    }
+    const bool showing = rect.width > 0.0f && rect.height > 0.0f;
+    auto highlight = mClippedHighlightActor.GetHandle();
+    if(overlay && highlight)
+    {
+      auto clipper = overlay.GetParent();
+      if(clipper && clipper.IsConnectedToScene())
+      {
+        const auto windowSize = Dali::Integration::Scene::Get(clipper).GetSize();
+        const auto viewport   = GetHighlightViewport({0.0f, 0.0f, windowSize.x, windowSize.y}, mControlImpl.Self());
+        const auto outline    = GetWindowHighlightBounds(accessibleRect, viewport);
+        const Vector2 size(outline.width, outline.height);
+        // The layer follows the clipper center while the outline remains screen-aligned.
+        const auto bounds = clipper.CalculateCurrentScreenBounds();
+        highlight.SetProperty(Actor::Property::POSITION, Vector3(outline.x - (bounds.x + bounds.width * 0.5f),
+                                                                  outline.y - (bounds.y + bounds.height * 0.5f), 0.0f));
+        if(highlight.GetProperty<Vector2>(DevelActor::Property::MINIMUM_SIZE) != size ||
+           highlight.GetProperty<Vector2>(DevelActor::Property::MAXIMUM_SIZE) != size)
+        {
+          // Derived accessibles can set SIZE again after GrabHighlight().
+          // Fix both layout limits so that request cannot expand the window outline.
+          highlight.SetProperty(DevelActor::Property::MINIMUM_SIZE, size);
+          highlight.SetProperty(DevelActor::Property::MAXIMUM_SIZE, size);
+          highlight.SetProperty(Actor::Property::SIZE, size);
+        }
+      }
+    }
+
+    const bool movedX = !Dali::Equals(accessibleRect.x, lastPosition.x);
+    const bool movedY = !Dali::Equals(accessibleRect.y, lastPosition.y);
 
     switch(mAccessibilityLastScreenRelativeMoveType)
     {
       case Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTSIDE:
       {
-        if(IsShowingGeometryOnScreen(rect))
+        if(showing)
         {
           mAccessibilityLastScreenRelativeMoveType = Dali::Devel::Accessibility::ScreenRelativeMoveType::INSIDE;
         }
@@ -134,11 +206,11 @@ void Control::AccessibilityData::CheckHighlightedObjectGeometry()
       }
       case Dali::Devel::Accessibility::ScreenRelativeMoveType::INSIDE:
       {
-        if(rect.width < 0 && !Dali::Equals(accessibleRect.x, lastPosition.x))
+        if(rect.width <= 0.0f && movedX)
         {
           mAccessibilityLastScreenRelativeMoveType = (accessibleRect.x < lastPosition.x) ? Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_TOP_LEFT : Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_BOTTOM_RIGHT;
         }
-        if(rect.height < 0 && !Dali::Equals(accessibleRect.y, lastPosition.y))
+        if(rect.height <= 0.0f && movedY)
         {
           mAccessibilityLastScreenRelativeMoveType = (accessibleRect.y < lastPosition.y) ? Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_TOP_LEFT : Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_BOTTOM_RIGHT;
         }
@@ -152,7 +224,7 @@ void Control::AccessibilityData::CheckHighlightedObjectGeometry()
       case Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_TOP_LEFT:
       case Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTGOING_BOTTOM_RIGHT:
       {
-        if(IsShowingGeometryOnScreen(rect))
+        if(showing)
         {
           mAccessibilityLastScreenRelativeMoveType = Dali::Devel::Accessibility::ScreenRelativeMoveType::INSIDE;
         }
@@ -172,7 +244,7 @@ void Control::AccessibilityData::CheckHighlightedObjectGeometry()
   }
 }
 
-void Control::AccessibilityData::RegisterAccessibilityPositionPropertyNotification()
+void Control::AccessibilityData::RegisterAccessibilityPositionPropertyNotification(Dali::Actor overlay)
 {
   if(mIsAccessibilityPositionPropertyNotificationSet)
   {
@@ -181,6 +253,19 @@ void Control::AccessibilityData::RegisterAccessibilityPositionPropertyNotificati
   // set default value until first move of object is detected
   mAccessibilityLastScreenRelativeMoveType = Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTSIDE;
   // recalculate mAccessibilityLastScreenRelativeMoveType accordingly to the initial position
+  mClippedHighlightOverlay = overlay;
+  if(overlay)
+  {
+    auto highlight = overlay.GetChildAt(0);
+    mClippedHighlightActor = highlight;
+    mHighlightParentOrigin = highlight.GetProperty<Vector3>(Actor::Property::PARENT_ORIGIN);
+    highlight.SetProperty(Actor::Property::PARENT_ORIGIN, ParentOrigin::CENTER);
+    mHighlightMinimumSize = highlight.GetProperty<Vector2>(DevelActor::Property::MINIMUM_SIZE);
+    mHighlightMaximumSize = highlight.GetProperty<Vector2>(DevelActor::Property::MAXIMUM_SIZE);
+    auto item = mControlImpl.Self();
+    item.OnSceneVisibilityChangedSignal().Connect(this, &Control::AccessibilityData::OnHighlightedActorVisibilityChanged);
+    OnHighlightedActorVisibilityChanged(item, item.IsOnSceneVisible());
+  }
   CheckHighlightedObjectGeometry();
   mAccessibilityPositionNotification = mControlImpl.Self().AddPropertyNotification(Actor::Property::WORLD_POSITION, StepCondition(1.0f, 1.0f));
   mAccessibilityPositionNotification.SetNotifyMode(PropertyNotification::NOTIFY_ON_CHANGED);
@@ -191,8 +276,35 @@ void Control::AccessibilityData::RegisterAccessibilityPositionPropertyNotificati
 
 void Control::AccessibilityData::UnregisterAccessibilityPositionPropertyNotification()
 {
-  mControlImpl.Self().RemovePropertyNotification(mAccessibilityPositionNotification);
+  auto item = mControlImpl.Self();
+  item.RemovePropertyNotification(mAccessibilityPositionNotification);
+  if(auto overlay = mClippedHighlightOverlay.GetHandle())
+  {
+    item.OnSceneVisibilityChangedSignal().Disconnect(this, &Control::AccessibilityData::OnHighlightedActorVisibilityChanged);
+    overlay.SetProperty(Actor::Property::VISIBLE, false);
+  }
+  if(auto highlight = mClippedHighlightActor.GetHandle())
+  {
+    highlight.SetProperty(Actor::Property::PARENT_ORIGIN, mHighlightParentOrigin);
+    highlight.SetProperty(DevelActor::Property::MINIMUM_SIZE, mHighlightMinimumSize);
+    highlight.SetProperty(DevelActor::Property::MAXIMUM_SIZE, mHighlightMaximumSize);
+  }
+  mClippedHighlightOverlay = {};
+  mClippedHighlightActor   = {};
   mIsAccessibilityPositionPropertyNotificationSet = false;
+}
+
+void Control::AccessibilityData::OnHighlightedActorVisibilityChanged(Dali::Actor actor, bool visible)
+{
+  if(auto overlay = mClippedHighlightOverlay.GetHandle())
+  {
+    auto clipper = overlay.GetParent();
+    while(actor && actor != clipper)
+    {
+      actor = actor.GetParent();
+    }
+    overlay.SetProperty(Actor::Property::VISIBLE, visible && clipper && actor == clipper);
+  }
 }
 
 void Control::AccessibilityData::RegisterAccessibilityPropertySetSignal()

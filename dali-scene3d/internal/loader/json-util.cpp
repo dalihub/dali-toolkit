@@ -481,9 +481,10 @@ Property::Value ReadPropertyValue(const Toolkit::TreeNode& tn)
     if(jsonType && jsonType->GetType() == TreeNode::STRING)
     {
       auto iFind = GetTypeIds().find(jsonType->GetString());
-      if(iFind != GetTypeIds().end())
+      const auto* value = tn.GetChild("value");
+      if(iFind != GetTypeIds().end() && value)
       {
-        propValue = iFind->second(tn.GetChild("value"));
+        propValue = iFind->second(value);
       }
     }
   }

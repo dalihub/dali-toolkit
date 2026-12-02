@@ -25,7 +25,9 @@
 #include <dali-scene3d/internal/algorithm/navigation-mesh-impl.h>
 #include <dali-scene3d/public-api/algorithm/navigation-mesh.h>
 #include <dali/devel-api/adaptor-framework/file-stream.h>
-#include <stdlib.h>
+#include <cstdlib>
+#include <cstring>
+#include <limits>
 
 using Dali::Integration::ToStdString;
 
@@ -83,6 +85,77 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromFile(Dali:
 
 UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromBuffer(const Dali::Vector<uint8_t>& buffer)
 {
+  using namespace Dali::Scene3D::Algorithm;
+  using Header = Internal::Algorithm::NavigationMeshHeader_V10;
+  if(buffer.Size() < sizeof(Header))
+  {
+    return {};
+  }
+  Header header;
+  std::memcpy(&header, buffer.Data(), sizeof(header));
+  // Native meshes use version 0. The exporter encodes 1.0 as major << 16.
+  constexpr uint32_t version1_0 = 1u << 16;
+  if(std::memcmp(&header.checksum, "NAVM", sizeof(header.checksum)) != 0 ||
+     (header.version != 0u && header.version != version1_0) ||
+     header.dataOffset < sizeof(header) || header.dataOffset > buffer.Size() ||
+     header.polyCount > NavigationMesh::NULL_FACE ||
+     header.vertexCount > uint32_t(std::numeric_limits<VertexIndex>::max()) + 1u)
+  {
+    return {};
+  }
+
+  const auto*  data = buffer.Data() + header.dataOffset;
+  const size_t size = buffer.Size() - header.dataOffset;
+  const auto hasTable = [&](uint32_t offset, uint32_t count, size_t elementSize, size_t alignment)
+  {
+    return offset <= size && count <= (size - offset) / elementSize &&
+           (static_cast<size_t>(header.dataOffset) + offset) % alignment == 0u;
+  };
+  if(!hasTable(header.vertexDataOffset, header.vertexCount, sizeof(NavigationMesh::Vertex), alignof(NavigationMesh::Vertex)) ||
+     !hasTable(header.edgeDataOffset, header.edgeCount, sizeof(NavigationMesh::Edge), alignof(NavigationMesh::Edge)) ||
+     !hasTable(header.polyDataOffset, header.polyCount, sizeof(NavigationMesh::Face), alignof(NavigationMesh::Face)))
+  {
+    return {};
+  }
+
+  for(uint32_t i = 0u; i < header.edgeCount; ++i)
+  {
+    NavigationMesh::Edge edge;
+    std::memcpy(&edge, data + header.edgeDataOffset + i * sizeof(edge), sizeof(edge));
+    for(auto face : edge.face)
+    {
+      if(face != NavigationMesh::NULL_FACE && face >= header.polyCount)
+      {
+        return {};
+      }
+    }
+    for(auto vertex : edge.vertex)
+    {
+      if(vertex >= header.vertexCount)
+      {
+        return {};
+      }
+    }
+  }
+  for(uint32_t i = 0u; i < header.polyCount; ++i)
+  {
+    NavigationMesh::Face face;
+    std::memcpy(&face, data + header.polyDataOffset + i * sizeof(face), sizeof(face));
+    for(auto vertex : face.vertex)
+    {
+      if(vertex >= header.vertexCount)
+      {
+        return {};
+      }
+    }
+    for(auto edge : face.edge)
+    {
+      if(edge >= header.edgeCount)
+      {
+        return {};
+      }
+    }
+  }
   auto impl = new Scene3D::Internal::Algorithm::NavigationMesh(buffer);
   return MakeUnique<Algorithm::NavigationMesh>(impl);
 }
@@ -91,6 +164,12 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFace
 {
   // The function takes the data and creates a binary buffer out of it
   using namespace Dali::Scene3D::Algorithm;
+  if((vertexCount && !vertices) || (indexCount / 3u && !faceIndices) ||
+     vertexCount > uint32_t(std::numeric_limits<VertexIndex>::max()) + 1u ||
+     indexCount / 3u > NavigationMesh::NULL_FACE)
+  {
+    return {};
+  }
   auto header = Internal::Algorithm::NavigationMeshHeader_V10();
 
   // create header
@@ -115,6 +194,10 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFace
   bool computeNormals = (vertexNormals == nullptr);
   for(auto& f : meshFaces)
   {
+    if(faceIndices[i] >= vertexCount || faceIndices[i + 1u] >= vertexCount || faceIndices[i + 2u] >= vertexCount)
+    {
+      return {};
+    }
     f.vertex[0] = faceIndices[i];
     f.vertex[1] = faceIndices[i + 1];
     f.vertex[2] = faceIndices[i + 2];
@@ -201,7 +284,11 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFace
 
 UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFaceList(const Dali::Vector<Vector3>& vertices, const Dali::Vector<Vector3>& normals, const Dali::Vector<uint32_t>& faceIndices)
 {
-  return CreateFromVertexFaceList(vertices.Data(), normals.Data(), vertices.Count(), faceIndices.Data(), faceIndices.Count());
+  if(!normals.Empty() && normals.Count() < vertices.Count())
+  {
+    return {};
+  }
+  return CreateFromVertexFaceList(vertices.Data(), normals.Empty() ? nullptr : normals.Data(), vertices.Count(), faceIndices.Data(), faceIndices.Count());
 }
 
 Dali::Vector<uint8_t> NavigationMeshFactory::GetMeshBinary(const Dali::Scene3D::Algorithm::NavigationMesh& navigationMesh)

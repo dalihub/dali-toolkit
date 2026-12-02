@@ -24,6 +24,7 @@ subject to the following restrictions:
 #include "BulletDynamics/Featherstone/btMultiBodyConstraint.h"
 #include "BulletCollision/NarrowPhaseCollision/btGjkEpa2.h"
 #include "BulletCollision/CollisionShapes/btTriangleShape.h"
+#include <climits>
 #include <iostream>
 //
 static inline btDbvtNode* buildTreeBottomUp(btAlignedObjectArray<btDbvtNode*>& leafNodes, btAlignedObjectArray<btAlignedObjectArray<int> >& adj)
@@ -44,6 +45,7 @@ static inline btDbvtNode* buildTreeBottomUp(btAlignedObjectArray<btDbvtNode*>& l
 			marked[i] = false;
 
 		// pair adjacent nodes into new(parent) node
+		bool mergedAny = false;
 		for (int i = 0; i < N; ++i)
 		{
 			if (marked[i])
@@ -63,6 +65,7 @@ static inline btDbvtNode* buildTreeBottomUp(btAlignedObjectArray<btDbvtNode*>& l
 					newLeafNodes.push_back(node);
 					childIds.push_back(std::make_pair(i, n));
 					merged = true;
+					mergedAny = true;
 					marked[n] = true;
 					break;
 				}
@@ -73,6 +76,16 @@ static inline btDbvtNode* buildTreeBottomUp(btAlignedObjectArray<btDbvtNode*>& l
 				childIds.push_back(std::make_pair(i, -1));
 			}
 			marked[i] = true;
+		}
+		if (!mergedAny)
+		{
+			// Join the remaining disconnected components when adjacency alone cannot make progress.
+			for (int i = 1; i < N; i += 2)
+			{
+				adj[i - 1].push_back(i);
+				adj[i].push_back(i - 1);
+			}
+			continue;
 		}
 		// update adjacency matrix
 		newAdj.resize(newLeafNodes.size());
@@ -1672,6 +1685,14 @@ int btSoftBody::generateClusters(int k, int maxiterations)
 				}
 			}
 		}
+	}
+
+	const int clusterCount = m_clusters.size();
+	if (clusterCount > 0 && clusterCount > INT_MAX / clusterCount)
+	{
+		releaseClusters();
+		m_clusterConnectivity.clear();
+		return 0;
 	}
 
 	if (m_clusters.size())

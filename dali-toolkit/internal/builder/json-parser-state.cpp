@@ -16,10 +16,14 @@
  */
 
 // CLASS HEADER
+#include <cmath>
+#include <limits>
 #include <dali-toolkit/internal/builder/json-parser-state.h>
 
 // EXTERNAL INCLUDES
 #include <algorithm>
+#include <locale>
+#include <sstream>
 #include <string>
 
 namespace DALI_NAMESPACE
@@ -116,6 +120,7 @@ bool HexStringToUnsignedInteger(const char* first, const char* last, unsigned in
 // convert string to floating point
 bool StringToFloat(const char* first, const char* last, float& out)
 {
+  const char* token = first;
   // sign
   float sign = 1;
   if(first != last)
@@ -181,11 +186,27 @@ bool StringToFloat(const char* first, const char* last, float& out)
 
     for(; first != last && IsDigit(*first); ++first)
     {
-      exponent = 10 * exponent + (*first - '0');
+      const int digit = *first - '0';
+      constexpr auto maxExponent = std::numeric_limits<int>::max();
+      exponent = exponent > (maxExponent - digit) / 10 ? maxExponent : 10 * exponent + digit;
     }
   }
 
-  if(exponent)
+  if(first != last)
+  {
+    return false;
+  }
+  if(exponent > std::numeric_limits<float>::max_exponent10 || (exponent && !std::isfinite(result)))
+  {
+    // Convert the whole token when the intermediate float scale or significand would overflow.
+    std::istringstream number(std::string(token, last));
+    number.imbue(std::locale::classic());
+    if(!(number >> result))
+    {
+      result = sign * std::numeric_limits<float>::infinity();
+    }
+  }
+  else if(exponent)
   {
     float power_of_ten = 10;
     for(; exponent > 1; exponent--)
@@ -204,15 +225,7 @@ bool StringToFloat(const char* first, const char* last, float& out)
   }
 
   out = result;
-
-  if(first != last)
-  {
-    return false;
-  }
-  else
-  {
-    return true;
-  }
+  return true;
 }
 
 bool IsNumber(char c)
@@ -951,6 +964,20 @@ void JsonParserState::Reset()
   mErrorPosition    = 0;
 }
 
+bool JsonParserState::CheckContainerDepth()
+{
+  constexpr unsigned int maxDepth = 256u;
+  unsigned int depth = 1u;
+  for(auto* parent = mCurrent.GetParent(); parent; parent = TreeNodeManipulator(parent).GetParent())
+  {
+    if(++depth == maxDepth)
+    {
+      return Error("JSON container nesting limit exceeded");
+    }
+  }
+  return true;
+}
+
 bool JsonParserState::HandleCharacterBracesStart(const char* name, const char lastCharacter)
 {
   if('}' == lastCharacter)
@@ -959,6 +986,10 @@ bool JsonParserState::HandleCharacterBracesStart(const char* name, const char la
   }
   else
   {
+    if(!CheckContainerDepth())
+    {
+      return false;
+    }
     NewNode(name, TreeNode::OBJECT);
     mState = STATE_OBJECT;
     AdvanceSkipWhiteSpace(1);
@@ -995,6 +1026,10 @@ bool JsonParserState::HandleCharacterBracesEnd(const char lastCharacter)
 
 bool JsonParserState::HandleCharacterSquareBracketStart(const char* name)
 {
+  if(!CheckContainerDepth())
+  {
+    return false;
+  }
   NewNode(name, TreeNode::ARRAY);
   mState = STATE_VALUE;
   AdvanceSkipWhiteSpace(1);

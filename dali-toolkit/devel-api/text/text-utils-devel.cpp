@@ -1216,10 +1216,18 @@ PixelBuffer CreateShadow(const ShadowParameters& shadowParameters)
 
   // Clear the output buffer
   unsigned char* outputPixelBufferPtr = outputPixelBuffer.GetBuffer();
+  if(!outputPixelBufferPtr)
+  {
+    return PixelBuffer();
+  }
   memset(outputPixelBufferPtr, 0, width * height * Pixel::GetBytesPerPixel(Pixel::RGBA8888));
 
   // Gets the buffer of the input pixel buffer.
   const unsigned char* const inputPixelBuffer = shadowParameters.input.GetBuffer();
+  if(!inputPixelBuffer)
+  {
+    return PixelBuffer();
+  }
 
   float textColor[4u];
   if(isA8)

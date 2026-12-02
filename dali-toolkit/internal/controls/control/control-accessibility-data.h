@@ -29,6 +29,8 @@
 
 namespace DALI_NAMESPACE::Toolkit::Internal
 {
+Actor FindHighlightClippingAncestor(Actor item);
+
 // private inner class
 class Control::AccessibilityData : public ConnectionTracker
 {
@@ -71,7 +73,7 @@ public:
   /**
    * @brief Register property notification to check highlighted object position
    */
-  void RegisterAccessibilityPositionPropertyNotification();
+  void RegisterAccessibilityPositionPropertyNotification(Dali::Actor overlay);
 
   /**
    * @brief Remove property notification added by RegisterAccessibilityPositionPropertyNotification
@@ -157,6 +159,16 @@ public:
   } mAccessibilityProps;
 
 private:
+  static Bounds GetHighlightViewport(Bounds viewport, Actor item);
+
+  void OnHighlightedActorVisibilityChanged(Dali::Actor actor, bool visible);
+
+  Dali::WeakHandle<Dali::Actor> mClippedHighlightOverlay;
+  Dali::WeakHandle<Dali::Actor> mClippedHighlightActor;
+  Vector3 mHighlightParentOrigin;
+  Vector2 mHighlightMinimumSize;
+  Vector2 mHighlightMaximumSize;
+
   // Accessibility - notification for highlighted object to check if it is showing.
   Dali::PropertyNotification                         mAccessibilityPositionNotification;
   Dali::Devel::Accessibility::ScreenRelativeMoveType mAccessibilityLastScreenRelativeMoveType{Dali::Devel::Accessibility::ScreenRelativeMoveType::OUTSIDE};
