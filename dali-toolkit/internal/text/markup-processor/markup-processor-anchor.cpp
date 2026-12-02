@@ -46,9 +46,11 @@ void ProcessAnchorTag(const Tag&              tag,
     if(TokenComparison(MARKUP::ANCHOR_ATTRIBUTES::HREF, attribute.nameBuffer, attribute.nameLength))
     {
       Length hrefLength = attribute.valueLength + 1;
-      anchor.href       = new char[hrefLength];
-      memcpy(anchor.href, attribute.valueBuffer, hrefLength);
-      anchor.href[hrefLength - 1] = '\0';
+      auto*  href       = new char[hrefLength];
+      memcpy(href, attribute.valueBuffer, attribute.valueLength);
+      href[hrefLength - 1] = '\0';
+      delete[] anchor.href;
+      anchor.href = href;
       // The memory is freed when the font run is removed from the logical model.
     }
     else if(TokenComparison(MARKUP::ANCHOR_ATTRIBUTES::COLOR, attribute.nameBuffer, attribute.nameLength))

@@ -103,6 +103,11 @@ Scene3D::Algorithm::WayPointList PathFinderAlgorithmDijkstra::FindPath(const Dal
 
 Scene3D::Algorithm::WayPointList PathFinderAlgorithmDijkstra::FindPath(FaceIndex sourcePolyIndex, FaceIndex targetPolyIndex)
 {
+  if(sourcePolyIndex >= mNodes.size() || targetPolyIndex >= mNodes.size())
+  {
+    return {};
+  }
+
   auto                   nodeCount = uint32_t(mNodes.size());
   std::vector<float>     dist;
   std::vector<FaceIndex> prev;
@@ -266,13 +271,18 @@ void PathFinderAlgorithmDijkstra::PrepareData()
 
 Scene3D::Algorithm::WayPointList PathFinderAlgorithmDijkstra::OptimizeWaypoints(WayPointList& waypoints) const
 {
+  if(waypoints.Empty())
+  {
+    return waypoints;
+  }
+
   WayPointList optimizedWaypoints;
   optimizedWaypoints.PushBack(waypoints[0]);
   optimizedWaypoints.Reserve(waypoints.Count());
 
   auto startIndex = 1u;
 
-  bool finished = false;
+  bool finished = waypoints.Count() == 1u;
   while(!finished)
   {
     auto&       startWaypoint     = optimizedWaypoints.Back();

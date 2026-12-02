@@ -852,3 +852,37 @@ int UtcDaliJsonParserTreeNodeFind(void)
 
   END_TEST;
 }
+
+int UtcDaliJsonParserContainerDepthLimit(void)
+{
+  ToolkitTestApplication application;
+
+  JsonParser parser = JsonParser::New();
+  DALI_TEST_CHECK(parser.Parse(R"({"items":[{"value":1}]})"));
+
+  const std::string arrays = std::string(256u, '[') + "0" + std::string(256u, ']');
+  DALI_TEST_CHECK(!parser.Parse(arrays));
+  DALI_TEST_CHECK(parser.ParseError());
+
+  std::string objects;
+  for(unsigned int i = 0; i < 257u; ++i)
+  {
+    objects += R"({"child":)";
+  }
+  objects += "0";
+  objects.append(257u, '}');
+  DALI_TEST_CHECK(!parser.Parse(objects));
+  DALI_TEST_CHECK(parser.ParseError());
+  END_TEST;
+}
+
+int UtcDaliJsonParserFloatExponentRange(void)
+{
+  JsonParser parser = JsonParser::New();
+  DALI_TEST_CHECK(parser.Parse(R"({"zero":0e50,"small":1e-40,"scaled":10000000000000000000000000000000000000000e-40})"));
+  const auto* root = parser.GetRoot();
+  DALI_TEST_EQUALS(root->GetChild("zero")->GetFloat(), 0.0f, TEST_LOCATION);
+  DALI_TEST_CHECK(root->GetChild("small")->GetFloat() == 1e-40f);
+  DALI_TEST_EQUALS(root->GetChild("scaled")->GetFloat(), 1.0f, TEST_LOCATION);
+  END_TEST;
+}

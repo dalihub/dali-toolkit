@@ -25,7 +25,11 @@
 #include <dali-scene3d/integration-api/loader/shader-manager.h>
 #include <dali-test-suite-utils.h>
 #include <dali-toolkit-test-suite-utils.h>
+#include <cstring>
+#include <fstream>
+#include <string>
 #include <string_view>
+#include <unistd.h>
 
 using namespace Dali;
 using namespace Dali::Scene3D::Loader;
@@ -165,5 +169,49 @@ int UtcDaliGlbLoaderSuccess1(void)
   DALI_TEST_EQUAL(true, ctx.resources.mMeshes[0u].first.mPositions.IsDefined());
   DALI_TEST_EQUAL(1152, ctx.resources.mMeshes[0u].first.mPositions.mBlob.mLength);
 
+  END_TEST;
+}
+
+int UtcDaliGlbLoaderRejectsInterruptedReads(void)
+{
+  ToolkitTestApplication application;
+  std::ifstream fixture(TEST_RESOURCE_DIR "/BoxAnimated.glb", std::ios::binary);
+  std::string contents{std::istreambuf_iterator<char>(fixture), std::istreambuf_iterator<char>()};
+  DALI_TEST_CHECK(contents.size() > 32u);
+
+  char fileName[] = "/tmp/dali-glb-utc-XXXXXX";
+  const int file = mkstemp(fileName);
+  DALI_TEST_CHECK(file >= 0);
+  if(file >= 0)
+  {
+    close(file);
+    const auto tryPrefix = [&](size_t size)
+    {
+      std::ofstream output(fileName, std::ios::binary | std::ios::trunc);
+      output.write(contents.data(), size);
+      output.close();
+      Context ctx;
+      return ctx.loader.LoadModel(fileName, ctx.loadResult);
+    };
+    DALI_TEST_CHECK(!tryPrefix(8u));
+    DALI_TEST_CHECK(!tryPrefix(16u));
+    DALI_TEST_CHECK(!tryPrefix(24u));
+    DALI_TEST_CHECK(!tryPrefix(contents.size() - 1u));
+    // Keep the physical file intact while varying only the enclosing length.
+    const uint32_t physicalLength = static_cast<uint32_t>(contents.size());
+    uint32_t jsonLength;
+    std::memcpy(&jsonLength, contents.data() + 12u, sizeof(jsonLength));
+    const uint32_t jsonEnd = 20u + jsonLength;
+    DALI_TEST_CHECK(jsonEnd + 8u < physicalLength);
+    for(uint32_t declared : {8u, 16u, jsonEnd - 1u, jsonEnd + 4u, physicalLength - 1u, physicalLength + 1u})
+    {
+      std::memcpy(contents.data() + 8u, &declared, sizeof(declared));
+      DALI_TEST_CHECK(!tryPrefix(contents.size()));
+    }
+    std::memcpy(contents.data() + 8u, &physicalLength, sizeof(physicalLength));
+    contents.append("tail");
+    DALI_TEST_CHECK(tryPrefix(contents.size()));
+    unlink(fileName);
+  }
   END_TEST;
 }

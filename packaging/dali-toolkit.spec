@@ -29,7 +29,7 @@
 
 Name:       dali3-toolkit
 Summary:    Dali 3D engine Toolkit
-Version:    3.0.0
+Version:    3.0.2
 Release:    1
 Group:      System/Libraries
 License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
@@ -480,9 +480,6 @@ cmake -DDALI_DATA_RW_DIR="%{dali3_data_rw_dir}" \
       -DDALI_LEGACY_ALIASES=%{?with_dali2_aliases:ON}%{!?with_dali2_aliases:OFF} \
 %if 0%{?enable_debug}
       -DCMAKE_BUILD_TYPE=Debug \
-%endif
-%if 0%{?enable_gpu_memory_profile}
-      -DENABLE_GPU_MEMORY_PROFILE=ON \
 %endif
       -DENABLE_TRACE=ON \
       -DCMAKE_INSTALL_PREFIX=%{_prefix} \

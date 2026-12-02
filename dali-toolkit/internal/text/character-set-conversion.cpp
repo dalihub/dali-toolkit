@@ -91,8 +91,11 @@ uint32_t GetNumberOfUtf8Characters(const uint8_t* const utf8, uint32_t length)
   const uint8_t* begin = utf8;
   const uint8_t* end   = utf8 + length;
 
-  for(; begin < end; begin += UTF8_LENGTH[*begin])
+  for(; begin < end;)
   {
+    const uint8_t width = UTF8_LENGTH[*begin];
+    // Match Utf8ToUtf32's single-byte progress for unsupported or truncated sequences.
+    begin += (0u != width && width <= end - begin) ? width : 1u;
     ++numberOfCharacters;
   }
 
@@ -149,8 +152,15 @@ uint32_t Utf8ToUtf32(const uint8_t* const utf8, uint32_t length, uint32_t* utf32
   for(; begin < end; ++numberOfCharacters)
   {
     const uint8_t leadByte = *begin;
+    const uint8_t width    = UTF8_LENGTH[leadByte];
+    if(width > end - begin)
+    {
+      ++begin;
+      *utf32++ = 0x20;
+      continue;
+    }
 
-    switch(UTF8_LENGTH[leadByte])
+    switch(width)
     {
       case U1:
       {

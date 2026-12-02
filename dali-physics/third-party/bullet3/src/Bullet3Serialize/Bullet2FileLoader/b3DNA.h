@@ -35,12 +35,17 @@ public:
 	~bDNA();
 
 	void init(char *data, int len, bool swap = false);
+	static bool validateBuffer(const char *data, int len, bool swap);
 
 	int getArraySize(char *str);
 	int getArraySizeNew(short name)
 	{
 		const bNameInfo &nameInfo = m_Names[name];
 		return nameInfo.m_dim0 * nameInfo.m_dim1;
+	}
+	bool isPointer(short name) const
+	{
+		return m_Names[name].m_isPointer;
 	}
 	int getElementSize(short type, short name)
 	{
@@ -83,7 +88,7 @@ private:
 		FDF_STRUCT_EQU
 	};
 
-	void initRecurseCmpFlags(int i);
+	int embeddedStructHeight(int index, int depth, int *heights);
 
 	b3AlignedObjectArray<int> mCMPFlags;
 

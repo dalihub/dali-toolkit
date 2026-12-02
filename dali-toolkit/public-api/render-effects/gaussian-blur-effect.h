@@ -83,6 +83,29 @@ public:
   GaussianBlurEffect(const GaussianBlurEffect& handle);
 
   /**
+   * @brief Move constructor. Transfers the referenced object from another handle.
+   * @param[in] handle The handle to move from.
+   * @SINCE_3_0.2
+   */
+  GaussianBlurEffect(GaussianBlurEffect&& handle) noexcept;
+
+  /**
+   * @brief Copy assignment operator. Shares the referenced object with another handle.
+   * @param[in] handle The handle to copy from.
+   * @return A reference to this handle.
+   * @SINCE_3_0.2
+   */
+  GaussianBlurEffect& operator=(const GaussianBlurEffect& handle);
+
+  /**
+   * @brief Move assignment operator. Transfers the referenced object from another handle.
+   * @param[in] handle The handle to move from.
+   * @return A reference to this handle.
+   * @SINCE_3_0.2
+   */
+  GaussianBlurEffect& operator=(GaussianBlurEffect&& handle) noexcept;
+
+  /**
    * @brief Destructor
    * @SINCE_2_4.20
    */
@@ -147,6 +170,8 @@ public:
 
   /**
    * @brief Gets the dithering noise strength of the final blur output.
+   *
+   * The default value is 0.1f.
    *
    * @return The dithering noise strength.
    * @SINCE_2_5.27

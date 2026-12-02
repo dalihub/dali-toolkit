@@ -330,7 +330,11 @@ void FlexContainer::SetProperty(BaseObject* object, Property::Index index, const
 
         if(value.GetType() == Property::INTEGER)
         {
-          flexContainerImpl.SetFlexDirection(static_cast<Toolkit::FlexContainer::FlexDirection>(value.Get<int>()));
+          const int direction = value.Get<int>();
+          if(direction >= Toolkit::FlexContainer::COLUMN && direction <= Toolkit::FlexContainer::ROW_REVERSE)
+          {
+            flexContainerImpl.SetFlexDirection(static_cast<Toolkit::FlexContainer::FlexDirection>(direction));
+          }
         }
         else if(Scripting::GetEnumeration<Toolkit::FlexContainer::FlexDirection>(value.Get<Dali::String>().CStr(),
                                                                                  FLEX_DIRECTION_STRING_TABLE,

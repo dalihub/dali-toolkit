@@ -26,6 +26,7 @@
 #include <dali/public-api/math/vector2.h>
 #include <dali/public-api/math/vector4.h>
 #include <cstdint>
+#include <map>
 #include <memory>
 
 // INTERNAL INCLUDES
@@ -89,6 +90,10 @@ public:
   operator bool() const
   {
     return mVector != nullptr;
+  }
+  bool IsValid() const
+  {
+    return mVector && mIndex < mVector->size();
   }
   T* operator->() const
   {
@@ -515,8 +520,8 @@ struct Mesh : Named
 
   struct Extensions
   {
-    std::vector<std::string_view> mSXRTargetsNames;
-    std::vector<std::string_view> mAvatarShapeNames;
+    std::map<uint32_t, std::string_view> mSXRTargetsNames;
+    std::map<uint32_t, std::string_view> mAvatarShapeNames;
 
     //TODO: extensions
   };

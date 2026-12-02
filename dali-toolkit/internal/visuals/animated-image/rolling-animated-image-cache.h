@@ -36,7 +36,7 @@ namespace Internal
  * Frames are always ready, so the observer.FrameReady callback is never triggered;
  * the FirstFrame and NextFrame APIs will always return a texture.
  */
-class RollingAnimatedImageCache : public ImageCache, public TextureUploadObserver
+class RollingAnimatedImageCache : public ImageCache, public ImageCache::LoadResultObserver
 {
 public:
   /**
@@ -129,12 +129,11 @@ private:
    *
    * @param[in] frameIndex             Index of frame to be loaded.
    * @param[in] synchronousLoading     True if the frame should be loaded synchronously
-   * @param[in,out] preMultiplyOnLoad  True if the image color should be multiplied by it's alpha. Set to false if the
-   *                                   image has no alpha channel
+   * @param[in] preMultiplyOnLoading   True if the image color should be multiplied by it's alpha.
    *
    * @return the texture set currently loaded.
    */
-  TextureSet RequestFrameLoading(uint32_t frameIndex, bool synchronousLoading, TextureManager::MultiplyOnLoad& preMultiplyOnLoading);
+  TextureSet RequestFrameLoading(uint32_t frameIndex, bool synchronousLoading, TextureManager::MultiplyOnLoad preMultiplyOnLoading);
 
   /**
    * @brief Load the next batch of images
@@ -142,13 +141,6 @@ private:
    * @param[in] frameIndex starting frame index of batch to be loaded.
    */
   void LoadBatch(uint32_t frameIndex);
-
-  /**
-   * @brief Find the matching image frame, and set it to ready
-   *
-   * @param[in] textureId texture id to be marked as ready.
-   */
-  void SetImageFrameReady(TextureManager::TextureId textureId);
 
   /**
    * @brief Get the texture set of the front frame.
@@ -182,9 +174,9 @@ private:
 
 protected:
   /**
-   * @copydoc Toolkit::TextureUploadObserver::LoadComplete()
+   * @copydoc ImageCache::LoadResultObserver::OnLoadResult()
    */
-  void LoadComplete(bool loadSuccess, TextureInformation textureInformation) override;
+  void OnLoadResult(LoadRequestObserver& requestObserver, uint32_t frameIndex, bool loadSuccess, TextureUploadObserver::TextureInformation textureInformation) override;
 
 private:
   /**
@@ -192,8 +184,9 @@ private:
    */
   struct ImageFrame
   {
-    uint32_t mFrameNumber = 0u;
-    bool     mReady       = false;
+    std::shared_ptr<LoadRequestObserver> mLoadObserver;
+    uint32_t                             mFrameNumber = 0u;
+    bool                                 mReady       = false;
   };
   std::vector<TextureManager::TextureId> mTextureIds;
 

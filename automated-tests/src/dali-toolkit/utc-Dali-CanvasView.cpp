@@ -441,6 +441,34 @@ int UtcDaliCanvasViewSetSizeAndAddDrawable(void)
   END_TEST;
 }
 
+int UtcDaliCanvasViewContentBlendsPreMultiplied(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("The rasterized content is pre-multiplied, and the view blends it so");
+
+  CanvasView canvasView = CanvasView::New(Vector2(100, 100));
+  DALI_TEST_CHECK(canvasView);
+
+  canvasView.SetProperty(Toolkit::CanvasView::Property::SYNCHRONOUS_LOADING, true);
+  canvasView.SetProperty(Actor::Property::SIZE, Vector2(300, 300));
+  application.GetScene().Add(canvasView);
+
+  application.SendNotification();
+  application.Render();
+
+  Dali::CanvasRenderer::Shape shape = Dali::CanvasRenderer::Shape::New();
+  shape.AddRect(Bounds(10, 10, 10, 10), Vector2(0, 0));
+  canvasView.AddDrawable(shape);
+
+  application.SendNotification();
+  application.Render();
+
+  DALI_TEST_EQUALS(canvasView.GetRendererCount(), 1u, TEST_LOCATION);
+  DALI_TEST_CHECK(canvasView.GetRendererAt(0u).GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA));
+
+  END_TEST;
+}
+
 int UtcDaliCanvasViewSetSizeAndAddDrawableAsync(void)
 {
   ToolkitTestApplication application;

@@ -77,17 +77,28 @@ static DBVT_INLINE void deletenode(btDbvt* pdbvt,
 }
 
 //
-static void recursedeletenode(btDbvt* pdbvt,
-							  btDbvtNode* node)
+static void deleteTree(btDbvt* pdbvt, btDbvtNode* node)
 {
-	if (node == 0) return;
-	if (!node->isleaf())
+	while (node)
 	{
-		recursedeletenode(pdbvt, node->childs[0]);
-		recursedeletenode(pdbvt, node->childs[1]);
+		if (!node->isleaf())
+		{
+			node = node->childs[0];
+			continue;
+		}
+		btDbvtNode* parent = node->parent;
+		btDbvtNode* next = parent;
+		if (parent && parent->childs[0] == node)
+		{
+			next = parent->childs[1];
+			// Once the right subtree is done, revisit the parent as a leaf.
+			parent->childs[0] = 0;
+			parent->childs[1] = 0;
+		}
+		deletenode(pdbvt, node);
+		node = next;
 	}
-	if (node == pdbvt->m_root) pdbvt->m_root = 0;
-	deletenode(pdbvt, node);
+	pdbvt->m_root = 0;
 }
 
 //
@@ -477,7 +488,7 @@ btDbvt::~btDbvt()
 void btDbvt::clear()
 {
 	if (m_root)
-		recursedeletenode(this, m_root);
+		deleteTree(this, m_root);
 	btAlignedFree(m_free);
 	m_free = 0;
 	m_lkhd = -1;

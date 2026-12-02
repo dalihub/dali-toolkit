@@ -254,6 +254,11 @@ NPatchLoader& VisualFactoryCache::GetNPatchLoader()
   return mNPatchLoader;
 }
 
+GradientTextureCache& VisualFactoryCache::GetGradientTextureCache()
+{
+  return mGradientTextureCache;
+}
+
 SvgLoader& VisualFactoryCache::GetSvgLoader()
 {
   return mSvgLoader;
@@ -295,7 +300,7 @@ void VisualFactoryCache::FinalizeVectorAnimationManager()
 
 Geometry VisualFactoryCache::CreateGridGeometry(Uint16Pair gridSize, bool normalized)
 {
-  if(Dali::Adaptor::IsAvailable())
+  if(DALI_LIKELY(Dali::Adaptor::IsAvailable()))
   {
     auto factory = Dali::Toolkit::VisualFactory::Get();
     if(factory)
@@ -329,7 +334,7 @@ Geometry VisualFactoryCache::CreateGridGeometry(Uint16Pair gridSize, bool normal
 
 Geometry VisualFactoryCache::CreateBorderGeometry(Uint16Pair gridSize)
 {
-  if(Dali::Adaptor::IsAvailable())
+  if(DALI_LIKELY(Dali::Adaptor::IsAvailable()))
   {
     auto factory = Dali::Toolkit::VisualFactory::Get();
     if(factory)
@@ -367,11 +372,14 @@ Texture VisualFactoryCache::GetBrokenVisualImage(uint32_t brokenIndex)
     {
       pixelData                                      = PixelBuffer::Convert(pixelBuffer); // takes ownership of buffer
       mBrokenImageInfoContainer[brokenIndex].texture = Texture::New(Dali::TextureType::TEXTURE_2D, pixelData.GetPixelFormat(), pixelData.GetWidth(), pixelData.GetHeight());
-#if defined(GPU_MEMORY_PROFILE_ENABLED)
-      Dali::Integration::TextureUploadWithContent(mBrokenImageInfoContainer[brokenIndex].texture, pixelData, ToDaliString(mBrokenImageInfoContainer[brokenIndex].url), Integration::TextureContextTypeHint::BROKEN_IMAGE);
-#else
-      mBrokenImageInfoContainer[brokenIndex].texture.Upload(pixelData);
-#endif
+      if(DALI_UNLIKELY(Dali::Integration::IsGpuMemoryProfileEnabled()))
+      {
+        Dali::Integration::TextureUploadWithContent(mBrokenImageInfoContainer[brokenIndex].texture, pixelData, ToDaliString(mBrokenImageInfoContainer[brokenIndex].url), Integration::TextureContextTypeHint::BROKEN_IMAGE);
+      }
+      else
+      {
+        mBrokenImageInfoContainer[brokenIndex].texture.Upload(pixelData);
+      }
       mBrokenImageInfoContainer[brokenIndex].width  = pixelData.GetWidth();
       mBrokenImageInfoContainer[brokenIndex].height = pixelData.GetHeight();
     }

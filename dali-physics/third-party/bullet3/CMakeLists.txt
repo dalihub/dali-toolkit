@@ -114,7 +114,16 @@ target_include_directories(bullet3
 if(MSVC)
     target_compile_options(bullet3 PRIVATE /w)
 else()
-    target_compile_options(bullet3 PRIVATE -w)
+    target_compile_options(bullet3 PRIVATE -w -Wno-odr)
+    set_property(TARGET bullet3 APPEND_STRING PROPERTY LINK_FLAGS " -Wno-odr")
+endif()
+
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GIMPACT defines GIM_CONTACT differently across translation units.
+    # Suppress the separate type mismatch diagnostic during LTO linking too.
+    target_compile_options(bullet3 PRIVATE -Wno-lto-type-mismatch)
+    set_property(TARGET bullet3 APPEND_STRING PROPERTY LINK_FLAGS
+        " -Wno-lto-type-mismatch")
 endif()
 
 target_compile_options(bullet3 PRIVATE -fvisibility=default)

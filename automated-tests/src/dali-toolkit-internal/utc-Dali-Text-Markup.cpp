@@ -474,3 +474,25 @@ int UtcDaliTextXHTMLEntityToUTF8(void)
   tet_result(TET_PASS);
   END_TEST;
 }
+
+int UtcDaliTextMarkupIndependentRuns(void)
+{
+  Vector<ColorRun> colorRuns, backgroundColorRuns;
+  Vector<FontDescriptionRun> fontRuns;
+  Vector<EmbeddedItem> items;
+  Vector<Anchor> anchors;
+  Vector<UnderlinedCharacterRun> underlineRuns;
+  Vector<StrikethroughCharacterRun> strikethroughRuns;
+  Vector<BoundedParagraphRun> paragraphRuns;
+  Vector<CharacterSpacingCharacterRun> spacingRuns;
+  MarkupProcessData data(colorRuns, fontRuns, items, anchors, underlineRuns, backgroundColorRuns, strikethroughRuns, paragraphRuns, spacingRuns);
+  MarkupPropertyData properties(Color::MEDIUM_BLUE, Color::DARK_MAGENTA);
+  ProcessMarkupString("<color value='red'>Hello <b>world</color></b>", properties, data);
+  DALI_TEST_EQUALS(data.markupProcessedText, std::string("Hello world"), TEST_LOCATION);
+  DALI_TEST_EQUALS(colorRuns.Count(), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(fontRuns.Count(), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(colorRuns[0].characterRun.numberOfCharacters, 11u, TEST_LOCATION);
+  DALI_TEST_EQUALS(fontRuns[0].characterRun.characterIndex, 6u, TEST_LOCATION);
+  DALI_TEST_EQUALS(fontRuns[0].characterRun.numberOfCharacters, 5u, TEST_LOCATION);
+  END_TEST;
+}

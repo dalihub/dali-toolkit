@@ -370,7 +370,7 @@ void Controller::SetVariationsMap(const Property::Map& map)
   {
     const KeyValuePair& keyvalue = map.GetKeyValue(index);
 
-    if(keyvalue.first.type == Property::Key::STRING)
+    if(keyvalue.first.type == Property::Key::Type::STRING)
     {
       float value = 0.f;
       if(keyvalue.first.stringKey.Size() == 4 && keyvalue.second.Get(value)) // Variable tag must be 4-length string.
@@ -1652,7 +1652,26 @@ bool Controller::GetTextScrollInfo(float& scrollPosition, float& controlHeight, 
 void Controller::SetHiddenInputOption(const Property::Map& options)
 {
   EnsureCreated<HiddenText, Controller*>(mImpl->mHiddenInput, this);
+  const auto previousMode = mImpl->mHiddenInput->GetHideMode();
+  Property::Map previousOptions;
+  mImpl->mHiddenInput->GetProperties(previousOptions);
   mImpl->mHiddenInput->SetProperties(options);
+  Property::Map currentOptions;
+  mImpl->mHiddenInput->GetProperties(currentOptions);
+  if((previousMode != Toolkit::HiddenInput::Mode::HIDE_NONE ||
+      mImpl->mHiddenInput->GetHideMode() != Toolkit::HiddenInput::Mode::HIDE_NONE) &&
+     !(previousOptions == currentOptions))
+  {
+    mImpl->mTextUpdateInfo.mCharacterIndex     = 0u;
+    mImpl->mTextUpdateInfo.mClearAll           = true;
+    mImpl->mTextUpdateInfo.mFullRelayoutNeeded = true;
+    mImpl->mRecalculateNaturalSize             = true;
+    mImpl->mRecalculateLayoutSize              = true;
+    mImpl->mOperationsPending = static_cast<OperationsMask>(mImpl->mOperationsPending |
+                                                            GET_LINE_BREAKS | GET_SCRIPTS | VALIDATE_FONTS |
+                                                            SHAPE_TEXT | BIDI_INFO | GET_GLYPH_METRICS | LAYOUT | UPDATE_LAYOUT_SIZE | REORDER | ALIGN | COLOR);
+    RequestRelayout();
+  }
 }
 
 void Controller::GetHiddenInputOption(Property::Map& options)

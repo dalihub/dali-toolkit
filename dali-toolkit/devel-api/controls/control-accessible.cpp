@@ -97,6 +97,31 @@ Dali::Actor CreateHighlightIndicatorActor()
   return actor;
 }
 
+Actor GetHighlightOverlay(Actor clipper)
+{
+  constexpr const char* name = "AccessibilityHighlightOverlay";
+  for(uint32_t i = 0; i < clipper.GetChildCount(); ++i)
+  {
+    auto child = clipper.GetChildAt(i);
+    if(child.GetName() == name)
+    {
+      child.RaiseToTop();
+      return child;
+    }
+  }
+
+  // Keep the outline in the clipper's render layer so popups can cover it.
+  auto overlay = Actor::New();
+  overlay.SetProperty(Actor::Property::NAME, name);
+  overlay.SetProperty(Actor::Property::PARENT_ORIGIN, ParentOrigin::CENTER);
+  overlay.SetProperty(Actor::Property::PIVOT, Pivot::CENTER);
+  overlay.SetProperty(Actor::Property::INHERIT_SCALE, false);
+  overlay.SetProperty(Actor::Property::INHERIT_ORIENTATION, false);
+  overlay.SetProperty(Actor::Property::SENSITIVE, false);
+  clipper.Add(overlay);
+  return overlay;
+}
+
 std::string FetchImageSrcFromMap(const Dali::Property::Map& imageMap)
 {
   auto urlVal = imageMap.Find(Toolkit::ImageVisual::Property::URL);
@@ -436,7 +461,7 @@ Dali::Devel::Accessibility::Attributes ControlAccessible::GetAttributes() const
     Dali::Property::Key mapKey = attributeMap->GetKeyAt(i);
     std::string         mapValue;
 
-    if(mapKey.type == Dali::Property::Key::STRING && Dali::Integration::GetStdString(attributeMap->GetValue(i), mapValue))
+    if(mapKey.type == Dali::Property::Key::Type::STRING && Dali::Integration::GetStdString(attributeMap->GetValue(i), mapValue))
     {
       result.emplace(Dali::Integration::ToStdString(mapKey.stringKey), std::move(mapValue));
     }
@@ -516,11 +541,16 @@ void ControlAccessible::ScrollToSelf()
 
 void ControlAccessible::RegisterPositionPropertyNotification()
 {
+  RegisterPositionPropertyNotification({});
+}
+
+void ControlAccessible::RegisterPositionPropertyNotification(Dali::Actor overlay)
+{
   auto  control         = Toolkit::Control::DownCast(Self());
   auto& controlImpl     = GetImplementation(control);
   auto& internalControl = Internal::Control::Get(controlImpl);
 
-  internalControl.GetOrCreateAccessibilityData().RegisterAccessibilityPositionPropertyNotification();
+  internalControl.GetOrCreateAccessibilityData().RegisterAccessibilityPositionPropertyNotification(overlay);
 }
 
 void ControlAccessible::UnregisterPositionPropertyNotification()
@@ -603,7 +633,16 @@ bool ControlAccessible::GrabHighlight()
   self.Add(highlight);
   SetCurrentlyHighlightedActor(self);
   EmitHighlighted(true);
-  RegisterPositionPropertyNotification();
+  Actor overlay;
+  if(!mHighlightOverlay.UpdateOverlay(highlight) && self.IsConnectedToScene())
+  {
+    if(auto clipper = Internal::FindHighlightClippingAncestor(self))
+    {
+      overlay = GetHighlightOverlay(clipper);
+      overlay.Add(highlight);
+    }
+  }
+  RegisterPositionPropertyNotification(overlay);
   RegisterPropertySetSignal();
 
   auto control = Dali::Toolkit::Control::DownCast(self);
@@ -611,8 +650,6 @@ bool ControlAccessible::GrabHighlight()
   {
     DevelControl::AccessibilityHighlightedSignal(control).Emit(true);
   }
-
-  mHighlightOverlay.UpdateOverlay(highlight);
 
   return true;
 }
@@ -629,7 +666,10 @@ bool ControlAccessible::ClearHighlight()
     Dali::Actor self = Self();
     UnregisterPropertySetSignal();
     UnregisterPositionPropertyNotification();
-    self.Remove(mCurrentHighlightActor.GetHandle());
+    if(auto highlight = mCurrentHighlightActor.GetHandle())
+    {
+      highlight.Unparent();
+    }
     mCurrentHighlightActor = {};
     SetCurrentlyHighlightedActor({});
     EmitHighlighted(false);

@@ -22,6 +22,7 @@
 #include <dali/devel-api/text-abstraction/font-client.h>
 #include <dali/integration-api/debug.h>
 #include <dali/public-api/common/dali-utility.h>
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -1610,7 +1611,7 @@ struct Engine::Impl
 
     BoundedParagraphRun currentParagraphRun;
     LineLayout          tempLineLayout;
-    (GetBoundedParagraph(layoutParameters.textModel->GetBoundedParagraphRuns(), characterIndex, currentParagraphRun) ? SetRelativeLineSize(&currentParagraphRun, tempLineLayout) : SetRelativeLineSize(nullptr, tempLineLayout));
+    (GetBoundedParagraph(layoutParameters.textModel->GetBoundedParagraphRuns(), false, characterIndex, currentParagraphRun) ? SetRelativeLineSize(&currentParagraphRun, tempLineLayout) : SetRelativeLineSize(nullptr, tempLineLayout));
 
     lineRun.lineSpacing = GetLineSpacing(lineRun.ascender + -lineRun.descender, tempLineLayout.relativeLineSize);
 
@@ -1697,14 +1698,27 @@ struct Engine::Impl
    *
    * @return returns true if a bounded paragraph was found.
    */
-  bool GetBoundedParagraph(const Vector<BoundedParagraphRun> boundedParagraphRuns, CharacterIndex characterIndex, BoundedParagraphRun& currentParagraphRun)
+  bool GetBoundedParagraph(const Vector<BoundedParagraphRun>& boundedParagraphRuns, bool disjoint, CharacterIndex characterIndex, BoundedParagraphRun& currentParagraphRun)
   {
-    for(Vector<BoundedParagraphRun>::Iterator it    = boundedParagraphRuns.Begin(),
-                                              endIt = boundedParagraphRuns.End();
-        it != endIt;
+    const auto* end   = boundedParagraphRuns.End();
+    const auto* first = boundedParagraphRuns.Begin();
+    if(disjoint && first != end)
+    {
+      first = std::lower_bound(first, end, characterIndex, [](const BoundedParagraphRun& run, CharacterIndex index)
+      {
+        return run.characterRun.characterIndex + run.characterRun.numberOfCharacters <= index;
+      });
+      if(first != end)
+      {
+        end = first + 1;
+      }
+    }
+
+    for(auto it = first;
+        it != end;
         ++it)
     {
-      BoundedParagraphRun& tempParagraphRun = *it;
+      const BoundedParagraphRun& tempParagraphRun = *it;
 
       if(characterIndex >= tempParagraphRun.characterRun.characterIndex &&
          characterIndex < (tempParagraphRun.characterRun.characterIndex + tempParagraphRun.characterRun.numberOfCharacters))
@@ -1739,6 +1753,11 @@ struct Engine::Impl
 
     Vector<LineRun>&                   lines                = layoutParameters.textModel->mVisualModel->mLines;
     const Vector<BoundedParagraphRun>& boundedParagraphRuns = layoutParameters.textModel->GetBoundedParagraphRuns();
+    const bool disjointParagraphs = std::adjacent_find(boundedParagraphRuns.Begin(), boundedParagraphRuns.End(),
+      [](const BoundedParagraphRun& first, const BoundedParagraphRun& second)
+    {
+      return first.characterRun.characterIndex + first.characterRun.numberOfCharacters > second.characterRun.characterIndex;
+    }) == boundedParagraphRuns.End();
 
     if(0u == layoutParameters.numberOfGlyphs)
     {
@@ -1907,7 +1926,7 @@ struct Engine::Impl
       layout.glyphIndex = index;
 
       BoundedParagraphRun currentParagraphRun;
-      (GetBoundedParagraph(boundedParagraphRuns, *(glyphsToCharactersBuffer + index), currentParagraphRun) ? SetRelativeLineSize(&currentParagraphRun, layout) : SetRelativeLineSize(nullptr, layout));
+      (GetBoundedParagraph(boundedParagraphRuns, disjointParagraphs, *(glyphsToCharactersBuffer + index), currentParagraphRun) ? SetRelativeLineSize(&currentParagraphRun, layout) : SetRelativeLineSize(nullptr, layout));
 
       GetLineLayoutForBox(layoutParameters,
                           layoutBidiParameters,

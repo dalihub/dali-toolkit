@@ -115,20 +115,23 @@ void b3BulletFile::parseData()
 
 	char* dataPtr = mFileBuffer + mDataStart;
 
-	bChunkInd dataChunk;
-	dataChunk.code = 0;
-
-	//dataPtr += ChunkUtils::getNextBlock(&dataChunk, dataPtr, mFlags);
-	int seek = getNextBlock(&dataChunk, dataPtr, mFlags);
-
-	if (mFlags & FD_ENDIAN_SWAP)
-		swapLen(dataPtr);
-
-	//dataPtr += ChunkUtils::getOffset(mFlags);
-	char* dataPtrHead = 0;
-
-	while (dataChunk.code != B3_DNA1)
+	const char* const end = mFileBuffer + mFileLen;
+	while (dataPtr < end)
 	{
+		if (end - dataPtr >= 8 && memcmp(dataPtr, "SDNANAME", 8) == 0)
+			return;
+		if (end - dataPtr >= 4 && memcmp(dataPtr, "DNA1", 4) == 0)
+			return;
+
+		bChunkInd dataChunk = {};
+		const int seek = getNextBlock(&dataChunk, dataPtr, mFlags);
+		if (seek < 0)
+			break;
+		if (dataChunk.code == B3_DNA1)
+			return;
+		if (mFlags & FD_ENDIAN_SWAP)
+			swapLen(dataPtr);
+
 		if (!brokenDNA || (dataChunk.code != B3_QUANTIZED_BVH_CODE))
 		{
 			// one behind
@@ -136,10 +139,12 @@ void b3BulletFile::parseData()
 			//if (dataChunk.code == DNA1) break;
 
 			// same as (BHEAD+DATA dependency)
-			dataPtrHead = dataPtr + ChunkUtils::getOffset(mFlags);
+			char* dataPtrHead = dataPtr + ChunkUtils::getOffset(mFlags);
 			if (dataChunk.dna_nr >= 0)
 			{
 				char* id = readStruct(dataPtrHead, dataChunk);
+				if (!ok())
+					return;
 
 				// lookup maps
 				if (id)
@@ -203,6 +208,7 @@ void b3BulletFile::parseData()
 			{
 				//printf("unknown chunk\n");
 
+				m_chunkPtrPtrMap.insert(dataChunk.oldPtr, dataChunk);
 				mLibPointers.insert(dataChunk.oldPtr, (bStructHandle*)dataPtrHead);
 			}
 		}
@@ -212,14 +218,8 @@ void b3BulletFile::parseData()
 		}
 
 		dataPtr += seek;
-
-		seek = getNextBlock(&dataChunk, dataPtr, mFlags);
-		if (mFlags & FD_ENDIAN_SWAP)
-			swapLen(dataPtr);
-
-		if (seek < 0)
-			break;
 	}
+	mFlags &= ~FD_OK;
 }
 
 void b3BulletFile::addDataBlock(char* dataBlock)
@@ -276,6 +276,8 @@ void b3BulletFile::writeDNA(FILE* fp)
 
 void b3BulletFile::parse(int verboseMode)
 {
+	if (!ok())
+		return;
 #ifdef B3_INTERNAL_UPDATE_SERIALIZATION_STRUCTURES
 	if (VOID_IS_8)
 	{
@@ -321,6 +323,9 @@ void b3BulletFile::parse(int verboseMode)
 		parseInternal(verboseMode, m_DnaCopy, b3s_bulletDNAlen);
 	}
 #endif  //B3_INTERNAL_UPDATE_SERIALIZATION_STRUCTURES
+
+	if (!ok())
+		return;
 
 	//the parsing will convert to cpu endian
 	mFlags &= ~FD_ENDIAN_SWAP;

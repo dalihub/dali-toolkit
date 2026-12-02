@@ -29,6 +29,7 @@
 #include <dali/integration-api/string-utils.h>
 #include <dali/public-api/common/dali-utility.h>
 #include <dali/public-api/object/ref-object.h>
+#include <limits>
 #include <locale>
 #include <sstream>
 
@@ -195,6 +196,13 @@ bool TableView::AddChild(Actor& child, const Toolkit::TableView::CellPosition& p
 {
   // check that the child is valid
   DALI_ASSERT_ALWAYS(child);
+
+  constexpr auto maxIndex = std::numeric_limits<unsigned int>::max();
+  if(position.rowIndex == maxIndex || position.columnIndex == maxIndex ||
+     position.rowSpan > maxIndex - position.rowIndex || position.columnSpan > maxIndex - position.columnIndex)
+  {
+    return false;
+  }
 
   // if child is already parented, we adopt it
   child.Unparent();
@@ -1572,6 +1580,12 @@ bool TableView::RelayoutDependentOnChildren(Dimension::Type dimension)
 
 void TableView::SetCellAlignment(Toolkit::TableView::CellPosition position, HorizontalAlignment::Type horizontal, VerticalAlignment::Type vertical)
 {
+  constexpr auto maxIndex = std::numeric_limits<unsigned int>::max();
+  if(position.rowIndex == maxIndex || position.columnIndex == maxIndex)
+  {
+    return;
+  }
+
   // Check if we need to expand our data array
   if(position.rowIndex >= mCellData.GetRows())
   {

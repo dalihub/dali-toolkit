@@ -17,7 +17,7 @@ inline b3Float4 b3Lerp3(const b3Float4& a, const b3Float4& b, float t)
 }
 
 // Clips a face to the back of a plane, return the number of vertices out, stored in ppVtxOut
-inline int b3ClipFace(const b3Float4* pVtxIn, int numVertsIn, b3Float4& planeNormalWS, float planeEqWS, b3Float4* ppVtxOut)
+inline int b3ClipFace(const b3Float4* pVtxIn, int numVertsIn, b3Float4& planeNormalWS, float planeEqWS, b3Float4* ppVtxOut, int capacity = B3_MAX_VERTS)
 {
 	int ve;
 	float ds, de;
@@ -41,11 +41,15 @@ inline int b3ClipFace(const b3Float4* pVtxIn, int numVertsIn, b3Float4& planeNor
 			if (de < 0)
 			{
 				// Start < 0, end < 0, so output endVertex
+				if (numVertsOut >= capacity)
+					return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 			else
 			{
 				// Start < 0, end >= 0, so output intersection
+				if (numVertsOut >= capacity)
+					return 0;
 				ppVtxOut[numVertsOut++] = b3Lerp3(firstVertex, endVertex, (ds * 1.f / (ds - de)));
 			}
 		}
@@ -54,7 +58,11 @@ inline int b3ClipFace(const b3Float4* pVtxIn, int numVertsIn, b3Float4& planeNor
 			if (de < 0)
 			{
 				// Start >= 0, end < 0 so output intersection and end
+				if (numVertsOut >= capacity)
+					return 0;
 				ppVtxOut[numVertsOut++] = b3Lerp3(firstVertex, endVertex, (ds * 1.f / (ds - de)));
+				if (numVertsOut >= capacity)
+					return 0;
 				ppVtxOut[numVertsOut++] = endVertex;
 			}
 		}
@@ -126,7 +134,7 @@ inline int b3ClipFaceAgainstHull(const b3Float4& separatingNormal, const b3Conve
 
 		//clip face
 		//clipFace(*pVtxIn, *pVtxOut,planeNormalWS,planeEqWS);
-		numVertsOut = b3ClipFace(pVtxIn, numVertsIn, planeNormalWS, planeEqWS, pVtxOut);
+		numVertsOut = b3ClipFace(pVtxIn, numVertsIn, planeNormalWS, planeEqWS, pVtxOut, capacityWorldVertsB2);
 
 		//btSwap(pVtxIn,pVtxOut);
 		b3Float4* tmp = pVtxOut;
@@ -233,11 +241,14 @@ inline int b3ClipHullAgainstHull(const b3Float4& separatingNormal,
 		once = false;
 	}
 
-	b3Assert(closestFaceB >= 0);
+	if (closestFaceB < 0)
+		return 0;
 	{
 		//B3_PROFILE("worldVertsB1");
 		const b3GpuFace& polyB = facesB[hullB.m_faceOffset + closestFaceB];
 		const int numVertices = polyB.m_numIndices;
+		if (numVertices > capacityWorldVerts)
+			return 0;
 		for (int e0 = 0; e0 < numVertices; e0++)
 		{
 			const b3Float4& b = verticesB[hullB.m_vertexOffset + indicesB[polyB.m_indexOffset + e0]];

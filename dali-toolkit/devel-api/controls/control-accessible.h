@@ -277,6 +277,8 @@ public:
   static bool IsScene3D(Actor actor);
 
 private:
+  void RegisterPositionPropertyNotification(Dali::Actor overlay);
+
   /**
    * @brief Appliys relavant accessibility properties to AT-SPI states.
    */

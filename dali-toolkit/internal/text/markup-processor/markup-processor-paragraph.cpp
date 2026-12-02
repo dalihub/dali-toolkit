@@ -41,7 +41,7 @@ void ProcessHorizontalAlignment(const Attribute& attribute, BoundedParagraphRun&
 
 void ProcessRelativeLineHeight(const Attribute& attribute, BoundedParagraphRun& boundedParagraphRun)
 {
-  boundedParagraphRun.relativeLineSize        = StringToFloat(attribute.valueBuffer);
+  boundedParagraphRun.relativeLineSize        = StringToFloat(std::string(attribute.valueBuffer, attribute.valueLength).c_str());
   boundedParagraphRun.relativeLineSizeDefined = true;
 }
 

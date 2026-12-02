@@ -30,124 +30,105 @@ struct btSdfDataStream
 	bool read(T& val)
 	{
 		int bytes = sizeof(T);
-		if (m_currentOffset + bytes <= m_size)
+		if (m_data && bytes <= m_size - m_currentOffset)
 		{
 			char* dest = (char*)&val;
 			memcpy(dest, &m_data[m_currentOffset], bytes);
 			m_currentOffset += bytes;
 			return true;
 		}
-		btAssert(0);
 		return false;
+	}
+
+	bool readCount(int& count, unsigned int minRecordSize)
+	{
+		unsigned long long value;
+		if (!read(value) || value > INT_MAX || value > (m_size - m_currentOffset) / minRecordSize)
+			return false;
+		count = static_cast<int>(value);
+		return true;
 	}
 };
 
 bool btMiniSDF::load(const char* data, int size)
 {
-	int fileSize = -1;
-
+	m_isValid = false;
+	if (!data || size < 0)
+		return false;
 	btSdfDataStream ds(data, size);
+
+	double bounds[6], cellSize[3], invCellSize[3];
+	unsigned long long cells, fields;
+	if (!ds.read(bounds) || !ds.read(m_resolution) || !ds.read(cellSize) ||
+		!ds.read(invCellSize) || !ds.read(cells) || !ds.read(fields))
+		return false;
+
+	unsigned int gridSize = 1;
+	for (unsigned int resolution : m_resolution)
 	{
-		double buf[6];
-		ds.read(buf);
-		m_domain.m_min[0] = buf[0];
-		m_domain.m_min[1] = buf[1];
-		m_domain.m_min[2] = buf[2];
-		m_domain.m_min[3] = 0;
-		m_domain.m_max[0] = buf[3];
-		m_domain.m_max[1] = buf[4];
-		m_domain.m_max[2] = buf[5];
-		m_domain.m_max[3] = 0;
+		if (resolution == 0 || resolution > INT_MAX / gridSize)
+			return false;
+		gridSize *= resolution;
 	}
+	if (cells != gridSize || fields > INT_MAX)
+		return false;
+
+	m_domain.m_min = btVector3(bounds[0], bounds[1], bounds[2]);
+	m_domain.m_max = btVector3(bounds[3], bounds[4], bounds[5]);
+	m_cell_size = btVector3(cellSize[0], cellSize[1], cellSize[2]);
+	m_inv_cell_size = btVector3(invCellSize[0], invCellSize[1], invCellSize[2]);
+	m_n_cells = static_cast<std::size_t>(cells);
+	m_n_fields = static_cast<std::size_t>(fields);
+
+	int outerCount, innerCount;
+	if (!ds.readCount(outerCount, sizeof(unsigned long long)) || outerCount != fields)
+		return false;
+	m_nodes.resize(outerCount);
+	for (int field = 0; field < outerCount; ++field)
 	{
-		unsigned int buf2[3];
-		ds.read(buf2);
-		m_resolution[0] = buf2[0];
-		m_resolution[1] = buf2[1];
-		m_resolution[2] = buf2[2];
-	}
-	{
-		double buf[3];
-		ds.read(buf);
-		m_cell_size[0] = buf[0];
-		m_cell_size[1] = buf[1];
-		m_cell_size[2] = buf[2];
-	}
-	{
-		double buf[3];
-		ds.read(buf);
-		m_inv_cell_size[0] = buf[0];
-		m_inv_cell_size[1] = buf[1];
-		m_inv_cell_size[2] = buf[2];
-	}
-	{
-		unsigned long long int cells;
-		ds.read(cells);
-		m_n_cells = cells;
-	}
-	{
-		unsigned long long int fields;
-		ds.read(fields);
-		m_n_fields = fields;
+		if (!ds.readCount(innerCount, sizeof(double)))
+			return false;
+		auto& nodes = m_nodes[field];
+		nodes.resize(innerCount);
+		for (int i = 0; i < innerCount; ++i)
+			if (!ds.read(nodes[i]))
+				return false;
 	}
 
-	unsigned long long int nodes0;
-	std::size_t n_nodes0;
-	ds.read(nodes0);
-	n_nodes0 = nodes0;
-	if (n_nodes0 > 1024 * 1024 * 1024)
+	if (!ds.readCount(outerCount, sizeof(unsigned long long)) || outerCount != fields)
+		return false;
+	m_cells.resize(outerCount);
+	for (int field = 0; field < outerCount; ++field)
 	{
-		return m_isValid;
-	}
-	m_nodes.resize(n_nodes0);
-	for (unsigned int i = 0; i < n_nodes0; i++)
-	{
-		unsigned long long int n_nodes1;
-		ds.read(n_nodes1);
-		btAlignedObjectArray<double>& nodes = m_nodes[i];
-		nodes.resize(n_nodes1);
-		for (int j = 0; j < nodes.size(); j++)
+		if (!ds.readCount(innerCount, sizeof(btCell32)))
+			return false;
+		auto& fieldCells = m_cells[field];
+		fieldCells.resize(innerCount);
+		for (int i = 0; i < innerCount; ++i)
 		{
-			double& node = nodes[j];
-			ds.read(node);
+			if (!ds.read(fieldCells[i]))
+				return false;
+			for (unsigned int node : fieldCells[i].m_cells)
+				if (node >= static_cast<unsigned int>(m_nodes[field].size()))
+					return false;
 		}
 	}
 
-	unsigned long long int n_cells0;
-	ds.read(n_cells0);
-	m_cells.resize(n_cells0);
-	for (int i = 0; i < n_cells0; i++)
+	if (!ds.readCount(outerCount, sizeof(unsigned long long)) || outerCount != fields)
+		return false;
+	m_cell_map.resize(outerCount);
+	for (int field = 0; field < outerCount; ++field)
 	{
-		unsigned long long int n_cells1;
-		btAlignedObjectArray<btCell32>& cells = m_cells[i];
-		ds.read(n_cells1);
-		cells.resize(n_cells1);
-		for (int j = 0; j < n_cells1; j++)
+		if (!ds.readCount(innerCount, sizeof(unsigned int)) || innerCount < gridSize)
+			return false;
+		auto& map = m_cell_map[field];
+		map.resize(innerCount);
+		for (int i = 0; i < innerCount; ++i)
 		{
-			btCell32& cell = cells[j];
-			ds.read(cell);
+			if (!ds.read(map[i]) || (map[i] != UINT_MAX && map[i] >= static_cast<unsigned int>(m_cells[field].size())))
+				return false;
 		}
 	}
-
-	{
-		unsigned long long int n_cell_maps0;
-		ds.read(n_cell_maps0);
-
-		m_cell_map.resize(n_cell_maps0);
-		for (int i = 0; i < n_cell_maps0; i++)
-		{
-			unsigned long long int n_cell_maps1;
-			btAlignedObjectArray<unsigned int>& cell_maps = m_cell_map[i];
-			ds.read(n_cell_maps1);
-			cell_maps.resize(n_cell_maps1);
-			for (int j = 0; j < n_cell_maps1; j++)
-			{
-				unsigned int& cell_map = cell_maps[j];
-				ds.read(cell_map);
-			}
-		}
-	}
-
 	m_isValid = (ds.m_currentOffset == ds.m_size);
 	return m_isValid;
 }
@@ -442,8 +423,7 @@ btMiniSDF::shape_function_(btVector3 const& xi, btShapeGradients* gradient) cons
 bool btMiniSDF::interpolate(unsigned int field_id, double& dist, btVector3 const& x,
 							btVector3* gradient) const
 {
-	btAssert(m_isValid);
-	if (!m_isValid)
+	if (!m_isValid || field_id >= m_n_fields)
 		return false;
 
 	if (!m_domain.contains(x))

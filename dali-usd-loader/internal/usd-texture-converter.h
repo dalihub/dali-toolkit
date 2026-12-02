@@ -20,13 +20,16 @@
 // EXTERNAL INCLUDES
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
-#include <dali/public-api/common/open-hash-map-managed.h>
 
 #include <string>
 
 // Some TBB/USD headers produce compile warnings
 #pragma GCC diagnostic push
+#if defined(__GNUC__) && !defined(__clang__)
 #pragma GCC diagnostic ignored "-Wclass-memaccess"
+#pragma GCC diagnostic ignored "-Wtemplate-id-cdtor"
+#pragma GCC diagnostic ignored "-Wcast-user-defined"
+#endif
 #include <pxr/usd/usdShade/material.h>
 #pragma GCC diagnostic pop
 
@@ -37,7 +40,7 @@
 
 namespace DALI_NAMESPACE::Scene3D::Loader
 {
-class MaterialDefinition;
+struct MaterialDefinition;
 
 /**
  * @class UsdTextureConverter

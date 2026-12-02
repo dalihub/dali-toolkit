@@ -54,9 +54,11 @@ void ProcessEmbeddedItem(const Tag& tag, EmbeddedItem& embeddedItem)
     const Attribute& attribute(*it);
     if(TokenComparison(MARKUP::EMBEDDED_ITEM_ATTRIBUTES::URL, attribute.nameBuffer, attribute.nameLength))
     {
+      auto* url = new char[attribute.valueLength];
+      memcpy(url, attribute.valueBuffer, attribute.valueLength);
+      delete[] embeddedItem.url;
+      embeddedItem.url       = url;
       embeddedItem.urlLength = attribute.valueLength;
-      embeddedItem.url       = new char[embeddedItem.urlLength];
-      memcpy(embeddedItem.url, attribute.valueBuffer, embeddedItem.urlLength);
       // The memory is freed when the font run is removed from the logical model.
     }
     else if(TokenComparison(MARKUP::EMBEDDED_ITEM_ATTRIBUTES::WIDTH, attribute.nameBuffer, attribute.nameLength))

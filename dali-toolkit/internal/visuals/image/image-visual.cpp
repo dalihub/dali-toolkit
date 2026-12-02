@@ -242,7 +242,7 @@ void ImageVisual::DoSetProperties(const Property::Map& propertyMap)
   for(Property::Map::SizeType iter = 0; iter < propertyMap.Count(); ++iter)
   {
     KeyValuePair keyValue = propertyMap.GetKeyValue(iter);
-    if(keyValue.first.type == Property::Key::INDEX)
+    if(keyValue.first.type == Property::Key::Type::INDEX)
     {
       DoSetProperty(keyValue.first.indexKey, keyValue.second);
     }
@@ -777,7 +777,8 @@ void ImageVisual::LoadTexture(TextureSet& textures, const Dali::ImageDimensions&
       mLoadState = TextureManager::LoadState::LOAD_FINISHED;
     }
 
-    EnablePreMultipliedAlpha(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
+    // Blend the way the textures hold their pixels, which can differ from what was requested.
+    EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textures));
     if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
     {
       Sampler sampler = Sampler::New();
@@ -1166,7 +1167,7 @@ void ImageVisual::FastLoadComplete(FastTrackLoadingTaskPtr task)
     mLoadState     = TextureManager::LoadState::LOAD_FINISHED;
 
     // Change premultiplied alpha flag after change renderer.
-    EnablePreMultipliedAlpha(mFastTrackLoadingTask->mPremultiplied);
+    EnablePreMultipliedAlpha(mFastTrackLoadingTask->mTextures[0].IsAlphaPreMultiplied());
 
     if(mFastTrackLoadingTask->mLoadPlanesAvaliable)
     {
@@ -1242,8 +1243,6 @@ void ImageVisual::LoadComplete(bool loadingSuccess, TextureInformation textureIn
 
   if(mImpl->mRenderer)
   {
-    EnablePreMultipliedAlpha(textureInformation.preMultiplied);
-
     Actor actor = mPlacementActor.GetHandle();
     if(!loadingSuccess)
     {
@@ -1252,6 +1251,9 @@ void ImageVisual::LoadComplete(bool loadingSuccess, TextureInformation textureIn
     }
     else
     {
+      // Blend the way the textures hold their pixels, which can differ from what was requested.
+      EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
+
       if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
       {
         Sampler sampler = Sampler::New();
@@ -1482,8 +1484,8 @@ Shader ImageVisual::GenerateShader() const
 
 Dali::Property ImageVisual::OnGetPropertyObject(Dali::Property::Key key, bool changeProperties)
 {
-  if((key.type == Property::Key::INDEX && key.indexKey == Toolkit::ImageVisual::Property::PIXEL_AREA) ||
-     (key.type == Property::Key::STRING && key.stringKey == PIXEL_AREA_UNIFORM_NAME))
+  if((key.type == Property::Key::Type::INDEX && key.indexKey == Toolkit::ImageVisual::Property::PIXEL_AREA) ||
+     (key.type == Property::Key::Type::STRING && key.stringKey == PIXEL_AREA_UNIFORM_NAME))
   {
     if(DALI_LIKELY(mImpl->mRenderer))
     {
