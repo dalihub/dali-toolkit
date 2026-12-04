@@ -206,17 +206,17 @@ private:
   std::vector<std::pair<VectorAnimationTaskPtr, bool>> mCompletedTasksQueue; ///< Queue of completed tasks from worker thread. pair of task, and rasterize required.
                                                                              ///< It will be moved at begin of Rasterize().
 
-  std::vector<std::pair<CallbackBase*, uint32_t>> mTriggerEventCallbacks{}; // Callbacks are not owned
-  SleepThread                                     mSleepThread;
-  ConditionalWait                                 mConditionalWait;
-  Mutex                                           mEventTriggerMutex;   ///< Mutex to validate mEventTrigger callback. Could be locked under mConditionalWait and mDiscardedTasksMutex scope.
-  Mutex                                           mAnimationTasksMutex; ///< Mutex to change + get mAnimationTasks from event thread
-  Mutex                                           mTaskCompletedMutex;  ///< Mutex to collect completed tasks to mCompletedTasksQueue from worker threads
-  Mutex                                           mDiscardedTasksMutex; ///< Mutex to collect discarded tasks from worker thread + remove from event thread
-  std::unique_ptr<EventThreadCallback>            mEventTrigger{};
-  const Dali::LogFactoryInterface&                mLogFactory;
-  const Dali::TraceFactoryInterface&              mTraceFactory;
-  Dali::AsyncTaskManager                          mAsyncTaskManager;
+  std::vector<std::pair<CallbackBase*, uint32_t>>       mTriggerEventCallbacks{}; // Callbacks are not owned
+  SleepThread                                           mSleepThread;
+  ConditionalWait                                       mConditionalWait;
+  Mutex                                                 mEventTriggerMutex;   ///< Mutex to validate mEventTrigger callback. Could be locked under mConditionalWait and mDiscardedTasksMutex scope.
+  Mutex                                                 mAnimationTasksMutex; ///< Mutex to change + get mAnimationTasks from event thread
+  Mutex                                                 mTaskCompletedMutex;  ///< Mutex to collect completed tasks to mCompletedTasksQueue from worker threads
+  Mutex                                                 mDiscardedTasksMutex; ///< Mutex to collect discarded tasks from worker thread + remove from event thread
+  std::unique_ptr<Dali::Extension::EventThreadCallback> mEventTrigger{};
+  const Dali::LogFactoryInterface&                      mLogFactory;
+  const Dali::TraceFactoryInterface&                    mTraceFactory;
+  Dali::AsyncTaskManager                                mAsyncTaskManager;
 
   bool mNeedToSleep;
   bool mDestroyThread;
