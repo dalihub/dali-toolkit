@@ -61,14 +61,14 @@ bool ReadChunk(std::istream& stream, uint32_t containerLength, uint32_t expected
   {
     return false;
   }
-  const auto remaining = containerLength - static_cast<uint32_t>(position) - sizeof(ChunkHeader);
+  const auto  remaining = containerLength - static_cast<uint32_t>(position) - sizeof(ChunkHeader);
   ChunkHeader header{};
   if(!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.chunkType != expectedType)
   {
     return false;
   }
   if(header.chunkLength > remaining ||
-     header.chunkLength > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()))
+     static_cast<uint64_t>(header.chunkLength) > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()))
   {
     return false;
   }
