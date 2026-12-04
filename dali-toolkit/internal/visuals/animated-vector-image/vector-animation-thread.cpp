@@ -54,7 +54,7 @@ VectorAnimationThread::VectorAnimationThread()
   mAnimationTasksMutex(),
   mTaskCompletedMutex(),
   mDiscardedTasksMutex(),
-  mEventTrigger(new EventThreadCallback(MakeCallback(this, &VectorAnimationThread::OnEventCallbackTriggered))),
+  mEventTrigger(new Dali::Extension::EventThreadCallback(Dali::Callback<void()>::New(this, &VectorAnimationThread::OnEventCallbackTriggered))),
   mLogFactory(Dali::Adaptor::Get().GetLogFactory()),
   mTraceFactory(Dali::Adaptor::Get().GetTraceFactory()),
   mNeedToSleep(false),

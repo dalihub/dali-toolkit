@@ -20,8 +20,8 @@
 
 // EXTERNAL INCLUDES
 #include <dali/devel-api/actors/actor-devel.h>
-#include <dali/devel-api/adaptor-framework/event-thread-callback.h>
 #include <dali/devel-api/signals/render-callback.h>
+#include <dali/extension-api/adaptor-framework/event-thread-callback.h>
 #include <dali/public-api/adaptor-framework/window.h>
 #include <dali/public-api/object/weak-handle.h>
 #include <dali/public-api/rendering/geometry.h>
@@ -172,8 +172,8 @@ private:
   Dali::Renderer mRenderer;
 
   class FrameCallback;
-  std::unique_ptr<EventThreadCallback> mEventTrigger{};  ///< Be used when terminated completed.
-  std::unique_ptr<FrameCallback>       mFrameCallback{}; ///< Be used when terminated completed.
+  std::unique_ptr<Dali::Extension::EventThreadCallback> mEventTrigger{};  ///< Be used when terminated completed.
+  std::unique_ptr<FrameCallback>                        mFrameCallback{}; ///< Be used when terminated completed.
 
   ViewState mCurrentViewState{ViewState::INIT}; ///< state within RenderCallback
 

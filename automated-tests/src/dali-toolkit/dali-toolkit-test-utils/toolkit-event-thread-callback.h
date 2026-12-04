@@ -17,7 +17,7 @@
  * limitations under the License.
  *
  */
-#define DALI_EVENT_THREAD_CALLBACK_H
+#define DALI_EXTENSION_EVENT_THREAD_CALLBACK_H
 
 // EXTERNAL INCLUDES
 #include <dali-toolkit/public-api/dali-toolkit-common.h>
@@ -25,10 +25,14 @@
 
 namespace DALI_NAMESPACE
 {
+namespace Extension
+{
 class DALI_TOOLKIT_API EventThreadCallback
 {
 public:
   EventThreadCallback(CallbackBase* callback);
+
+  EventThreadCallback(Dali::Callback<void()> callback);
 
   ~EventThreadCallback();
 
@@ -50,6 +54,7 @@ private:
   Impl* mImpl;
 };
 
+} // namespace Extension
 } //namespace DALI_NAMESPACE
 
 namespace Test
