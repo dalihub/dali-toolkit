@@ -119,8 +119,8 @@ bool GlbLoaderImpl::LoadModel(const Dali::String& url, Dali::Scene3D::Loader::Lo
     return false;
   }
 
-  json::unique_ptr root(json_parse(gltfText.c_str(), gltfText.size()));
-  if(!root)
+  json::Document root;
+  if(!root.Parse(gltfText))
   {
     DALI_LOG_ERROR("Failed to parse %s\n", stdUrl.c_str());
     return false;

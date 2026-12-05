@@ -58,18 +58,16 @@ struct FacialAnimation
   uint32_t                mNumberOfFrames{0u};
 };
 
-std::vector<std::vector<float>> ReadBlendShapeKeys(const json_value_s& j)
+std::vector<std::vector<float>> ReadBlendShapeKeys(const json::Node& j)
 {
-  auto&                           jo = js::Cast<json_array_s>(j);
+  auto&                           jo = js::Array(j);
   std::vector<std::vector<float>> result;
 
-  result.reserve(jo.length);
+  result.reserve(jo.Size());
 
-  auto i = jo.start;
-  while(i)
+  for(auto i = jo.CBegin(); i != jo.CEnd(); ++i)
   {
-    result.push_back(js::Read::Array<float, js::Read::Number>(*i->value));
-    i = i->next;
+    result.push_back(js::Read::Array<float, js::Read::Number>((*i).second));
   }
 
   return result;
@@ -99,7 +97,7 @@ const js::Reader<FacialAnimation>& GetFacialAnimationReader()
   return FACIAL_ANIMATION_READER;
 }
 
-Dali::Scene3D::Loader::AnimationDefinition LoadFacialAnimationInternal(json::unique_ptr& root)
+Dali::Scene3D::Loader::AnimationDefinition LoadFacialAnimationInternal(const json::Document& root)
 {
   static bool setObjectReaders = true;
   if(setObjectReaders)
@@ -109,7 +107,7 @@ Dali::Scene3D::Loader::AnimationDefinition LoadFacialAnimationInternal(json::uni
     setObjectReaders = false;
   }
 
-  auto& rootObj = js::Cast<json_object_s>(*root);
+  auto& rootObj = js::Object(*root.GetRoot());
 
   FacialAnimation facialAnimation;
   GetFacialAnimationReader().Read(rootObj, facialAnimation);
@@ -208,8 +206,8 @@ AnimationDefinition LoadFacialAnimation(const Dali::String& url)
     return animationDefinition;
   }
 
-  json::unique_ptr root(json_parse(jsonData.CStr(), jsonData.Size()));
-  if(!root)
+  json::Document root;
+  if(!root.Parse(std::string_view(jsonData.CStr(), jsonData.Size())))
   {
     DALI_LOG_ERROR("Failed to parse json. url : %s\n", stdUrl.c_str());
     AnimationDefinition animationDefinition;
@@ -221,8 +219,8 @@ AnimationDefinition LoadFacialAnimation(const Dali::String& url)
 
 AnimationDefinition LoadFacialAnimationFromBuffer(const uint8_t* rawBuffer, int rawBufferLength)
 {
-  json::unique_ptr root(json_parse(rawBuffer, static_cast<size_t>(static_cast<uint32_t>(rawBufferLength))));
-  if(!root)
+  json::Document root;
+  if(rawBuffer == nullptr || rawBufferLength < 0 || !root.Parse(std::string_view(reinterpret_cast<const char*>(rawBuffer), static_cast<size_t>(rawBufferLength))))
   {
     DALI_LOG_ERROR("Failed to parse json from buffer.\n");
     AnimationDefinition animationDefinition;

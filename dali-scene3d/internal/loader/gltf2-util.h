@@ -104,13 +104,13 @@ void SetDefaultEnvironmentMap(const gt::Document& document, ConversionContext& c
 
 const std::string_view GetRendererModelIdentification();
 
-void ReadDocument(const json_object_s& jsonObject, gt::Document& document);
+void ReadDocument(const json::Node& jsonObject, gt::Document& document);
 
 void InitializeGltfLoader();
 
-void ReadDocumentFromParsedData(const json_object_s& jsonObject, gltf2::Document& document);
+void ReadDocumentFromParsedData(const json::Node& jsonObject, gltf2::Document& document);
 
-bool GenerateDocument(json::unique_ptr& root, gt::Document& document, bool& isMRendererModel);
+bool GenerateDocument(const json::Document& root, gt::Document& document, bool& isMRendererModel);
 
 void ConvertGltfToContext(gt::Document& document, Gltf2Util::ConversionContext& context, bool isMRendererModel);
 

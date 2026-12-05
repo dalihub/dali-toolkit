@@ -70,7 +70,7 @@ static const Dali::Scripting::StringEnum EXTENSION_STRING_TABLE[] =
 };
 static const unsigned int EXTENSION_STRING_TABLE_COUNT = sizeof(EXTENSION_STRING_TABLE) / sizeof(EXTENSION_STRING_TABLE[0]);
 
-std::vector<gltf2::Animation> ReadAnimationArray(const json_value_s& j)
+std::vector<gltf2::Animation> ReadAnimationArray(const json::Node& j)
 {
   auto results = json::Read::Array<gltf2::Animation, json::ObjectReader<gltf2::Animation>::Read>(j);
 
@@ -278,54 +278,47 @@ const json::Reader<gltf2::Material>& GetMaterialReader()
   return MATERIAL_READER;
 }
 
-std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes(const json_value_s& j)
+std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes(const json::Node& j)
 {
-  auto&                                                             jsonObject = json::Cast<json_object_s>(j);
+  auto&                                                             jsonObject = json::Object(j);
   std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto jsonString = *element->name;
+    auto jsonString = std::string_view((*element).first);
 
-    gltf2::Attribute::HashType hash = gltf2::Attribute::HashFromString(jsonString.string, jsonString.string_size);
+    gltf2::Attribute::HashType hash = gltf2::Attribute::HashFromString(jsonString.data(), jsonString.size());
 
     result[hash] =
-      gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>(*element->value);
-    element = element->next;
+      gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>((*element).second);
   }
   return result;
 }
 
-std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes2(const json_value_s& j)
+std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes2(const json::Node& j)
 {
-  auto&                                                         jsonObject = json::Cast<json_object_s>(j);
+  auto&                                                         jsonObject = json::Object(j);
   std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto jsonString = *element->name;
+    auto jsonString = std::string_view((*element).first);
 
-    result[gltf2::Attribute::TargetFromString(jsonString.string, jsonString.string_size)] = gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>(*element->value);
-
-    element = element->next;
+    result[gltf2::Attribute::TargetFromString(jsonString.data(), jsonString.size())] = gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>((*element).second);
   }
   return result;
 }
 
-std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> ReadMeshPrimitiveTargets(const json_value_s& j)
+std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> ReadMeshPrimitiveTargets(const json::Node& j)
 {
-  auto&                                                                      jsonObject = json::Cast<json_array_s>(j);
+  auto&                                                                      jsonObject = json::Array(j);
   std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> result;
 
-  result.reserve(jsonObject.length);
+  result.reserve(jsonObject.Size());
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    result.push_back(ReadMeshPrimitiveAttributes2(*element->value));
-    element = element->next;
+    result.push_back(ReadMeshPrimitiveAttributes2((*element).second));
   }
 
   return result;
@@ -337,13 +330,13 @@ const json::Reader<gltf2::Mesh::Primitive>& GetMeshPrimitiveReader()
                                                         .Register(*json::MakeProperty("attributes", ReadMeshPrimitiveAttributes, &gltf2::Mesh::Primitive::mAttributes))
                                                         .Register(*json::MakeProperty("indices", gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>, &gltf2::Mesh::Primitive::mIndices))
                                                         .Register(*json::MakeProperty("material", gltf2::RefReader<gltf2::Document>::Read<gltf2::Material, &gltf2::Document::mMaterials>, &gltf2::Mesh::Primitive::mMaterial))
-                                                        .Register(*json::MakeProperty("mode", [](const json_value_s& value)
-                                                        {
-                                                          const auto mode = json::Read::Number<uint32_t>(value);
-                                                          return mode < gltf2::Mesh::Primitive::INVALID
-                                                                   ? static_cast<gltf2::Mesh::Primitive::Mode>(mode)
-                                                                   : gltf2::Mesh::Primitive::INVALID;
-                                                        }, &gltf2::Mesh::Primitive::mMode))
+                                                        .Register(*json::MakeProperty("mode", [](const json::Node& value)
+  {
+    const auto mode = json::Read::Number<uint32_t>(value);
+    return mode < gltf2::Mesh::Primitive::INVALID
+             ? static_cast<gltf2::Mesh::Primitive::Mode>(mode)
+             : gltf2::Mesh::Primitive::INVALID;
+  }, &gltf2::Mesh::Primitive::mMode))
                                                         .Register(*json::MakeProperty("targets", ReadMeshPrimitiveTargets, &gltf2::Mesh::Primitive::mTargets)));
   return MESH_PRIMITIVE_READER;
 }
@@ -355,20 +348,17 @@ const json::Reader<gltf2::Mesh::Extras>& GetMeshExtrasReader()
   return MESH_EXTRAS_READER;
 }
 
-std::map<uint32_t, std::string_view> ReadMeshExtensionsTargetsName(const json_value_s& j)
+std::map<uint32_t, std::string_view> ReadMeshExtensionsTargetsName(const json::Node& j)
 {
-  const auto&                         jsonObject = json::Cast<json_object_s>(j);
+  const auto&                          jsonObject = json::Object(j);
   std::map<uint32_t, std::string_view> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto     jsonString = *element->name;
-    uint32_t index      = json::Read::Number<uint32_t>(*element->value);
+    auto     jsonString = std::string_view((*element).first);
+    uint32_t index      = json::Read::Number<uint32_t>((*element).second);
 
-    result[index] = json::Read::StringView(jsonString);
-
-    element = element->next;
+    result[index] = jsonString;
   }
   return result;
 }
@@ -1360,12 +1350,12 @@ bool LoadDataFromAccessor(ConversionContext& context, uint32_t bufferIndex, void
 // so each float can occupy its final slot without overwriting unread components.
 float DecodeNormalizedAnimationOutput(const gltf2::Accessor& accessor, void* buffer, size_t componentCount)
 {
-  auto*      bytes          = static_cast<uint8_t*>(buffer);
-  const auto componentBytes = accessor.GetBytesPerComponent();
-  const bool isSigned       = !gltf2::Component::IsUnsigned(accessor.mComponentType);
-  const int  range          = 1 << (8u * componentBytes);
-  const int  maximum        = (isSigned ? range / 2 : range) - 1;
-  const float scale         = 1.0f / static_cast<float>(maximum);
+  auto*       bytes          = static_cast<uint8_t*>(buffer);
+  const auto  componentBytes = accessor.GetBytesPerComponent();
+  const bool  isSigned       = !gltf2::Component::IsUnsigned(accessor.mComponentType);
+  const int   range          = 1 << (8u * componentBytes);
+  const int   maximum        = (isSigned ? range / 2 : range) - 1;
+  const float scale          = 1.0f / static_cast<float>(maximum);
 
   while(componentCount > 0u)
   {
@@ -1554,7 +1544,7 @@ std::optional<float> LoadAnimation(AnimationDefinition& animationDefinition, Ind
   animatedProperty.mPropertyName = ToDaliString(propertyName);
 
   animatedProperty.mKeyFrames = KeyFrames::New();
-  auto duration = LoadKeyFrames<T>(context, channel, animatedProperty.mKeyFrames);
+  auto duration               = LoadKeyFrames<T>(context, channel, animatedProperty.mKeyFrames);
   if(duration)
   {
     animatedProperty.mTimePeriod = {0.f, *duration};
@@ -1580,10 +1570,10 @@ bool IsAnimationChannelCompatible(const gltf2::Animation::Channel& channel)
     return false;
   }
 
-  const bool isFloat = output.mComponentType == Component::FLOAT && !output.mNormalized;
+  const bool isFloat             = output.mComponentType == Component::FLOAT && !output.mNormalized;
   const bool isNormalizedInteger = output.mNormalized &&
-    (output.mComponentType == Component::BYTE || output.mComponentType == Component::UNSIGNED_BYTE ||
-     output.mComponentType == Component::SHORT || output.mComponentType == Component::UNSIGNED_SHORT);
+                                   (output.mComponentType == Component::BYTE || output.mComponentType == Component::UNSIGNED_BYTE ||
+                                    output.mComponentType == Component::SHORT || output.mComponentType == Component::UNSIGNED_SHORT);
   switch(channel.mTarget.mPath)
   {
     case Target::TRANSLATION:
@@ -1638,8 +1628,8 @@ void ConvertAnimations(const gltf2::Document& document, ConversionContext& conte
         DALI_LOG_ERROR("Incompatible animation sampler for target channel.\n");
         continue;
       }
-      Index nodeIndex = context.mNodeIndices.GetRuntimeId(channel.mTarget.mNode.GetIndex());
-      std::optional<float> duration = 0.f;
+      Index                nodeIndex = context.mNodeIndices.GetRuntimeId(channel.mTarget.mNode.GetIndex());
+      std::optional<float> duration  = 0.f;
 
       switch(channel.mTarget.mPath)
       {
@@ -1829,12 +1819,12 @@ const std::string_view GetRendererModelIdentification()
   return MRENDERER_MODEL_IDENTIFICATION;
 }
 
-void ReadDocument(const json_object_s& jsonObject, gltf2::Document& document)
+void ReadDocument(const json::Node& jsonObject, gltf2::Document& document)
 {
   GetDocumentReader().Read(jsonObject, document);
 }
 
-void ReadDocumentFromParsedData(const json_object_s& jsonObject, gltf2::Document& document)
+void ReadDocumentFromParsedData(const json::Node& jsonObject, gltf2::Document& document)
 {
   static Dali::Mutex readMutex;
   Mutex::ScopedLock  lock(readMutex);
@@ -1842,26 +1832,27 @@ void ReadDocumentFromParsedData(const json_object_s& jsonObject, gltf2::Document
   Gltf2Util::ReadDocument(jsonObject, document);
 }
 
-bool GenerateDocument(json::unique_ptr& root, gt::Document& document, bool& isMRendererModel)
+bool GenerateDocument(const json::Document& root, gt::Document& document, bool& isMRendererModel)
 {
-  if(!root || root->type != json_type_object)
+  const auto* rootNode = root.GetRoot();
+  if(!rootNode || rootNode->GetType() != json::Node::OBJECT)
   {
     return false;
   }
-  auto& rootObject = js::Cast<json_object_s>(*root);
+  auto& rootObject = js::Object(*rootNode);
   auto  jsonAsset  = js::FindObjectChild("asset", rootObject);
-  if(!jsonAsset || jsonAsset->type != json_type_object)
+  if(!jsonAsset || jsonAsset->GetType() != json::Node::OBJECT)
   {
     return false;
   }
 
-  auto jsAssetVersion = js::FindObjectChild("version", js::Cast<json_object_s>(*jsonAsset));
+  auto jsAssetVersion = js::FindObjectChild("version", js::Object(*jsonAsset));
   if(jsAssetVersion)
   {
     document.mAsset.mVersion = js::Read::StringView(*jsAssetVersion);
   }
 
-  auto jsAssetGenerator = js::FindObjectChild("generator", js::Cast<json_object_s>(*jsonAsset));
+  auto jsAssetGenerator = js::FindObjectChild("generator", js::Object(*jsonAsset));
   if(jsAssetGenerator)
   {
     document.mAsset.mGenerator = js::Read::StringView(*jsAssetGenerator);

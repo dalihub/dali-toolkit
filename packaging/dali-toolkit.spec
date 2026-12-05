@@ -32,7 +32,7 @@ Summary:    Dali 3D engine Toolkit
 Version:    3.0.3
 Release:    1
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 URL:        https://review.tizen.org/git/?p=platform/core/uifw/dali-toolkit.git;a=summary
 Source0:    %{name}-%{version}.tar.gz
 
@@ -157,7 +157,7 @@ Integration development package for DALi 3D engine toolkit - headers for integra
 %package -n %{dali3_scene3d}
 Summary:    DLI scene loading library
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   dali3-toolkit
 
 %description -n %{dali3_scene3d}
@@ -186,7 +186,7 @@ Integration development package for dali-scene3d - loader APIs for integrating w
 %package -n %{dali3_physics2d}
 Summary:    Physics library 2D
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 
 %description -n %{dali3_physics2d}
 Provides functionality for 2D physics simulation. See README.md for more details.
@@ -206,7 +206,7 @@ Development components for dali3-physics-2d.
 %package -n %{dali3_physics3d}
 Summary:    Physics library 3D
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 
 %description -n %{dali3_physics3d}
 Provides functionality for 3D physics simulation. See README.md for more details.
@@ -227,7 +227,7 @@ Development components for dali3-physics-3d.
 %package -n %{dali3_usdloader}
 Summary:    USD model loading library
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   %{dali3_scene3d}
 Requires:   openusd
 
@@ -284,7 +284,7 @@ Name-only package: the headers are reached through the include/dali-toolkit link
 %package -n dali2-scene3d
 Summary:    DALi 2.x library name for dali-scene3d
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   %{dali3_scene3d} = %{version}-%{release}
 Requires:   dali2-toolkit = %{version}-%{release}
 Provides:   libdali2-scene3d.so%{elf_suffix}
@@ -313,7 +313,7 @@ dali2-scene3d-integration.pc as a link to its dali3 counterpart.
 %package -n dali2-physics-2d
 Summary:    DALi 2.x library names for dali-physics-2d
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   %{dali3_physics2d} = %{version}-%{release}
 Provides:   libdali2-physics-2d.so%{elf_suffix}
 Provides:   libchipmunk.so.7%{elf_suffix}
@@ -333,7 +333,7 @@ include/dali-physics, include/chipmunk, dali2-physics-2d.pc and chipmunk2d.pc as
 %package -n dali2-physics-3d
 Summary:    DALi 2.x library names for dali-physics-3d
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   %{dali3_physics3d} = %{version}-%{release}
 Provides:   libdali2-physics-3d.so%{elf_suffix}
 Provides:   libbullet3.so.3.2.5%{elf_suffix}
@@ -354,7 +354,7 @@ include/dali-physics, include/bullet, dali2-physics-3d.pc and bullet3.pc as link
 %package -n dali2-usd-loader
 Summary:    DALi 2.x library name for dali-usd-loader
 Group:      System/Libraries
-License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib and Unlicense
+License:    Apache-2.0 and BSD-3-Clause and MIT and Zlib
 Requires:   %{dali3_usdloader} = %{version}-%{release}
 Requires:   dali2-scene3d = %{version}-%{release}
 Provides:   libdali2-usd-loader.so%{elf_suffix}
@@ -808,7 +808,6 @@ end
 %defattr(-,root,root,-)
 %{_libdir}/lib%{dali3_scene3d}.so
 %license LICENSE
-%license LICENSE.Unlicense
 
 %files -n %{dali3_scene3d}-devel
 %defattr(-,root,root,-)
