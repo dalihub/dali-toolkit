@@ -16,12 +16,13 @@
  */
 
 // CLASS HEADER
-#include <cmath>
-#include <limits>
 #include <dali-toolkit/internal/builder/json-parser-state.h>
 
 // EXTERNAL INCLUDES
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <string>
@@ -41,14 +42,14 @@ inline bool IsDigit(char c)
 }
 
 // convert string to integer
-bool StringToInteger(const char* first, const char* last, int& out)
+bool StringToInteger(const char* first, const char* last, int32_t& out)
 {
-  int sign = 1;
+  bool negative = false;
   if(first != last)
   {
     if(*first == '-')
     {
-      sign = -1;
+      negative = true;
       ++first;
     }
     else if(*first == '+')
@@ -63,21 +64,33 @@ bool StringToInteger(const char* first, const char* last, int& out)
     return false;
   }
 
-  int result = 0;
+  uint32_t result = 0;
   for(; first != last && IsDigit(*first); ++first)
   {
-    result = 10 * result + (*first - '0');
+    const uint32_t digit = static_cast<uint32_t>(*first - '0');
+    const uint32_t limit = negative ? static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) + 1u : std::numeric_limits<uint32_t>::max();
+    if(result > (limit - digit) / 10u)
+    {
+      return false;
+    }
+    result = 10u * result + digit;
   }
-  out = result * sign;
 
   if(first != last)
   {
     return false;
   }
+
+  if(negative)
+  {
+    out = result == static_cast<uint32_t>(std::numeric_limits<int32_t>::max()) + 1u ? std::numeric_limits<int32_t>::min() : -static_cast<int32_t>(result);
+  }
   else
   {
-    return true;
+    // Preserve the uint32_t bit pattern for callers that cast GetInteger() back to uint32_t.
+    out = static_cast<int32_t>(result);
   }
+  return true;
 }
 
 // convert hexadecimal string to unsigned integer
@@ -186,9 +199,9 @@ bool StringToFloat(const char* first, const char* last, float& out)
 
     for(; first != last && IsDigit(*first); ++first)
     {
-      const int digit = *first - '0';
+      const int      digit       = *first - '0';
       constexpr auto maxExponent = std::numeric_limits<int>::max();
-      exponent = exponent > (maxExponent - digit) / 10 ? maxExponent : 10 * exponent + digit;
+      exponent                   = exponent > (maxExponent - digit) / 10 ? maxExponent : 10 * exponent + digit;
     }
   }
 
@@ -531,7 +544,7 @@ bool JsonParserState::ParseNumber()
 
   if(mCurrent.GetType() == TreeNode::INTEGER)
   {
-    int i = 0;
+    int32_t i = 0;
     if(StringToInteger(numberBegin, numberEnd, i))
     {
       mCurrent.SetInteger(i);
@@ -737,11 +750,18 @@ bool JsonParserState::HandleObjectState(const char currentChar, const char lastC
       return Error("Unexpected comma");
     }
 
-    if(!UpToParent())
+    if(mCurrent.GetParent() == nullptr)
+    {
+      mState = STATE_END;
+    }
+    else if(!UpToParent())
     {
       return false;
     }
-    mState = STATE_VALUE;
+    else
+    {
+      mState = STATE_VALUE;
+    }
   }
   else if('"' == currentChar)
   {
@@ -967,7 +987,7 @@ void JsonParserState::Reset()
 bool JsonParserState::CheckContainerDepth()
 {
   constexpr unsigned int maxDepth = 256u;
-  unsigned int depth = 1u;
+  unsigned int           depth    = 1u;
   for(auto* parent = mCurrent.GetParent(); parent; parent = TreeNodeManipulator(parent).GetParent())
   {
     if(++depth == maxDepth)

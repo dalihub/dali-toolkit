@@ -136,7 +136,7 @@ public:
    * Set the node as an integer value
    * @param i The integer
    */
-  void SetInteger(int i);
+  void SetInteger(int32_t i);
 
   /*
    * Set the node as an float value
