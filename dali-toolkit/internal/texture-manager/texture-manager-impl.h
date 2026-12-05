@@ -533,6 +533,13 @@ private:
   void LoadTexture(TextureManager::TextureInfo& textureInfo, TextureUploadObserver* observer);
 
   /**
+   * @brief Checks whether the mask is applied to the pixels of the image, as opposed to sampled at rendering.
+   * @param[in] maskTextureId The texture id of the mask. It can be invalid.
+   * @return True if the mask is applied to the pixels after the image is loaded.
+   */
+  bool IsMaskAppliedToPixels(const TextureManager::TextureId maskTextureId);
+
+  /**
    * @brief Initiate load of textures queued whilst NotifyObservers invoking callbacks.
    */
   void ProcessLoadQueue();

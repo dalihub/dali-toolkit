@@ -785,6 +785,11 @@ void Visual::Base::CreateInstancePropertyMap(Property::Map& map) const
 
 void Visual::Base::EnablePreMultipliedAlpha(bool preMultiplied)
 {
+  ApplyPreMultipliedAlpha(preMultiplied);
+}
+
+void Visual::Base::ApplyPreMultipliedAlpha(bool preMultiplied)
+{
   if(preMultiplied)
   {
     mImpl->mFlags |= Impl::IS_PREMULTIPLIED_ALPHA;

@@ -198,6 +198,7 @@ ImageVisual::ImageVisual(VisualFactoryCache&       factoryCache,
   mLoadPolicy(Toolkit::ImageVisual::LoadPolicy::ATTACHED),
   mReleasePolicy(Toolkit::ImageVisual::ReleasePolicy::DETACHED),
   mLoadState(TextureManager::LoadState::NOT_STARTED),
+  mPreMultiplyAlphaOnLoad(mFactoryCache.GetPreMultiplyOnLoad()),
   mOrientationCorrection(true),
   mNeedYuvToRgb(false),
   mNeedYuva(false),
@@ -209,7 +210,7 @@ ImageVisual::ImageVisual(VisualFactoryCache&       factoryCache,
   mUseSynchronousSizing(false),
   mReloadOnSizeChange(false)
 {
-  EnablePreMultipliedAlpha(mFactoryCache.GetPreMultiplyOnLoad());
+  SetTexturePreMultiplied(mPreMultiplyAlphaOnLoad);
 }
 
 ImageVisual::~ImageVisual()
@@ -619,6 +620,9 @@ void ImageVisual::GetNaturalSize(Vector2& naturalSize)
         Texture brokenImage = mImpl->mRenderer.GetTextures().GetTexture(0);
         naturalSize.x       = brokenImage.GetWidth();
         naturalSize.y       = brokenImage.GetWidth();
+
+        // Blend the way the broken image holds its pixels.
+        SetTexturePreMultiplied(TextureManager::IsAlphaPreMultiplied(mImpl->mRenderer.GetTextures()));
       }
       return;
     }
@@ -651,7 +655,7 @@ void ImageVisual::OnInitialize()
   // Register transform properties
   mImpl->SetTransformUniforms(mImpl->mRenderer, Direction::LEFT_TO_RIGHT);
 
-  EnablePreMultipliedAlpha(IsPreMultipliedAlphaEnabled());
+  SetTexturePreMultiplied(IsPreMultipliedAlphaEnabled());
 
   if(mMaskingData)
   {
@@ -666,7 +670,7 @@ void ImageVisual::LoadTexture(TextureSet& textures, const Dali::ImageDimensions&
   mLastRequiredSize = size;
 
   auto textureObserver   = this;
-  auto preMultiplyOnLoad = IsPreMultipliedAlphaEnabled() && !IsUsingCustomShader()
+  auto preMultiplyOnLoad = mPreMultiplyAlphaOnLoad && !IsUsingCustomShader()
                              ? TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD
                              : TextureManager::MultiplyOnLoad::LOAD_WITHOUT_MULTIPLY;
 
@@ -731,7 +735,7 @@ void ImageVisual::LoadTexture(TextureSet& textures, const Dali::ImageDimensions&
   if(IsFastTrackUploadingAvailable())
   {
     // Enable PremultipliedAlpha first.
-    EnablePreMultipliedAlpha(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
+    SetTexturePreMultiplied(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
 
     // Set new TextureSet with fast track loading task
     mFastTrackLoadingTask = FastTrackLoadingTask::New(mImageUrl, size, mSamplingMode, mOrientationCorrection, preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD ? DevelAsyncImageLoader::PreMultiplyOnLoad::ON : DevelAsyncImageLoader::PreMultiplyOnLoad::OFF, mFactoryCache.GetLoadYuvPlanes(), MakeCallback(this, &ImageVisual::FastLoadComplete));
@@ -778,7 +782,7 @@ void ImageVisual::LoadTexture(TextureSet& textures, const Dali::ImageDimensions&
     }
 
     // Blend the way the textures hold their pixels, which can differ from what was requested.
-    EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textures));
+    SetTexturePreMultiplied(TextureManager::IsAlphaPreMultiplied(textures));
     if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
     {
       Sampler sampler = Sampler::New();
@@ -1041,6 +1045,13 @@ void ImageVisual::DoCreateInstancePropertyMap(Property::Map& map) const
 
 void ImageVisual::EnablePreMultipliedAlpha(bool preMultiplied)
 {
+  // This is what the application asks for, so it is what the next load is requested with too.
+  mPreMultiplyAlphaOnLoad = preMultiplied;
+  SetTexturePreMultiplied(preMultiplied);
+}
+
+void ImageVisual::SetTexturePreMultiplied(bool preMultiplied)
+{
   if(mImpl->mRenderer)
   {
     if(mPreMultipliedAlphaIndex != Property::INVALID_INDEX)
@@ -1055,7 +1066,7 @@ void ImageVisual::EnablePreMultipliedAlpha(bool preMultiplied)
     }
   }
 
-  Visual::Base::EnablePreMultipliedAlpha(preMultiplied);
+  ApplyPreMultipliedAlpha(preMultiplied);
 }
 
 void ImageVisual::OnDoAction(const Dali::Property::Index actionId, const Dali::Property::Value& attributes)
@@ -1167,7 +1178,7 @@ void ImageVisual::FastLoadComplete(FastTrackLoadingTaskPtr task)
     mLoadState     = TextureManager::LoadState::LOAD_FINISHED;
 
     // Change premultiplied alpha flag after change renderer.
-    EnablePreMultipliedAlpha(mFastTrackLoadingTask->mTextures[0].IsAlphaPreMultiplied());
+    SetTexturePreMultiplied(mFastTrackLoadingTask->mTextures[0].IsAlphaPreMultiplied());
 
     if(mFastTrackLoadingTask->mLoadPlanesAvaliable)
     {
@@ -1252,7 +1263,7 @@ void ImageVisual::LoadComplete(bool loadingSuccess, TextureInformation textureIn
     else
     {
       // Blend the way the textures hold their pixels, which can differ from what was requested.
-      EnablePreMultipliedAlpha(TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
+      SetTexturePreMultiplied(TextureManager::IsAlphaPreMultiplied(textureInformation.textureSet));
 
       if(mWrapModeU != Dali::WrapMode::DEFAULT || mWrapModeV != Dali::WrapMode::DEFAULT)
       {
@@ -1565,6 +1576,10 @@ void ImageVisual::ShowBrokenImage()
 
     mUseBrokenImageRenderer = true;
     mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize);
+
+    // Blend the way the broken image holds its pixels.
+    SetTexturePreMultiplied(TextureManager::IsAlphaPreMultiplied(mImpl->mRenderer.GetTextures()));
+
     if(actor)
     {
       actor.AddRenderer(mImpl->mRenderer);

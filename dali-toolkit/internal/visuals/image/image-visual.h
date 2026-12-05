@@ -343,6 +343,16 @@ private:
   void ShowBrokenImage();
 
   /**
+   * @brief Blends the way the texture in use holds its pixels.
+   *
+   * The pre-multiplication the application asked for is kept apart in mPreMultiplyAlphaOnLoad,
+   * so that a re-load still honours it.
+   *
+   * @param[in] preMultiplied Whether the texture in use holds pre-multiplied colors
+   */
+  void SetTexturePreMultiplied(bool preMultiplied);
+
+  /**
    * @brief Remove current added fast track upload task.
    */
   void ResetFastTrackLoadingTask();
@@ -391,6 +401,8 @@ private:
   Dali::Toolkit::ImageVisual::ReleasePolicy::Type mReleasePolicy;
   TextureManager::LoadState                       mLoadState; ///< The texture loading state
 
+  bool mPreMultiplyAlphaOnLoad : 1; ///< The pre-multiplication requested for a load. Kept apart from the IS_PREMULTIPLIED_ALPHA flag,
+                                    ///< which tracks what the texture in use holds, so that a re-load still honours the request.
   bool mOrientationCorrection : 1;  ///< true if the image will have it's orientation corrected.
   bool mNeedYuvToRgb : 1;           ///< true if we need to convert yuv to rgb.
   bool mNeedYuva : 1;               ///< true if the yuv texture has alpha.

@@ -186,6 +186,22 @@ void CombineImageBuffer(PixelBuffer& __restrict__ topPixelBuffer, PixelBuffer& _
   }
 }
 
+/**
+ * @brief Declares that a rasterized color buffer holds pre-multiplied colors.
+ *
+ * Text and style colors are multiplied by their alpha while they are rasterized.
+ * A single channel buffer holds no colors, so it declares nothing.
+ *
+ * @param[in,out] buffer The rasterized buffer.
+ */
+void DeclarePreMultipliedColors(PixelBuffer& buffer)
+{
+  if(Pixel::RGBA8888 == buffer.GetPixelFormat())
+  {
+    buffer.SetAlphaPreMultiplied(true);
+  }
+}
+
 } // namespace
 
 TypesetterPtr Typesetter::New(const ModelInterface* const model)
@@ -205,8 +221,10 @@ void Typesetter::SetFontClient(TextAbstraction::FontClient& fontClient)
 
 PixelData Typesetter::Render(const Vector2& size, Toolkit::DevelText::TextDirection::Type textDirection, RenderBehaviour behaviour, bool ignoreHorizontalAlignment, Pixel::Format pixelFormat, const Vector2& originSize)
 {
-  PixelBuffer result    = RenderWithPixelBuffer(size, textDirection, behaviour, ignoreHorizontalAlignment, pixelFormat, originSize);
-  PixelData   pixelData = PixelBuffer::Convert(result);
+  PixelBuffer result = RenderWithPixelBuffer(size, textDirection, behaviour, ignoreHorizontalAlignment, pixelFormat, originSize);
+  DeclarePreMultipliedColors(result);
+
+  PixelData pixelData = PixelBuffer::Convert(result);
 
   return pixelData;
 }
@@ -215,6 +233,7 @@ PixelData Typesetter::RenderWithCutout(const Vector2& size, Toolkit::DevelText::
 {
   PixelBuffer result = RenderWithPixelBuffer(size, textDirection, behaviour, ignoreHorizontalAlignment, pixelFormat, originSize);
   SetMaskForImageBuffer(mask, result, size.width, size.height, originAlpha);
+  DeclarePreMultipliedColors(result);
 
   PixelData pixelData = PixelBuffer::Convert(result);
 

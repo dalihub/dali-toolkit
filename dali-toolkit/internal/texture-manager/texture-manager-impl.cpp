@@ -89,6 +89,20 @@ void PreMultiply(PixelBuffer pixelBuffer, TextureManager::MultiplyOnLoad preMult
   }
 }
 
+/**
+ * @brief Multiplies the colors of an image whose mask could not be loaded.
+ *
+ * The masking task multiplies the colors after it applied the mask. When the mask failed to load that task
+ * never runs, so the multiplication the image was requested with is done here.
+ */
+void PreMultiplyUnmasked(PixelBuffer pixelBuffer, const TextureManager::TextureInfo& textureInfo)
+{
+  if(textureInfo.preMultiplyOnLoad)
+  {
+    DevelPixelBufferOperations::MultiplyColorByAlpha(pixelBuffer);
+  }
+}
+
 } // Anonymous namespace
 
 TextureManager::MaskingData::MaskingData()
@@ -895,7 +909,9 @@ void TextureManager::LoadTexture(TextureManager::TextureInfo& textureInfo, Textu
   textureInfo.loadState = TextureManager::LoadState::LOADING;
   if(!textureInfo.loadSynchronously)
   {
-    auto premultiplyOnLoad = (textureInfo.preMultiplyOnLoad && textureInfo.maskTextureId == INVALID_TEXTURE_ID) ? DevelAsyncImageLoader::PreMultiplyOnLoad::ON : DevelAsyncImageLoader::PreMultiplyOnLoad::OFF;
+    // A mask applied to the pixels has to come before the multiplication, so the masking task multiplies then.
+    // A mask sampled at rendering leaves the pixels alone, so they are multiplied as they are loaded.
+    auto premultiplyOnLoad = (textureInfo.preMultiplyOnLoad && !IsMaskAppliedToPixels(textureInfo.maskTextureId)) ? DevelAsyncImageLoader::PreMultiplyOnLoad::ON : DevelAsyncImageLoader::PreMultiplyOnLoad::OFF;
     if(textureInfo.animatedImageLoading)
     {
       mAsyncLoader->LoadAnimatedImage(textureInfo.textureId, textureInfo.animatedImageLoading, textureInfo.frameIndex, textureInfo.desiredSize, textureInfo.samplingMode, premultiplyOnLoad, textureInfo.loadYuvPlanes);
@@ -906,6 +922,13 @@ void TextureManager::LoadTexture(TextureManager::TextureInfo& textureInfo, Textu
     }
   }
   ObserveTexture(textureInfo, observer);
+}
+
+bool TextureManager::IsMaskAppliedToPixels(const TextureManager::TextureId maskTextureId)
+{
+  const TextureCacheIndex maskCacheIndex = mTextureCacheManager.GetCacheIndexFromId(maskTextureId);
+  return maskCacheIndex != INVALID_CACHE_INDEX &&
+         mTextureCacheManager[maskCacheIndex].storageType == TextureManager::StorageType::KEEP_PIXEL_BUFFER;
 }
 
 void TextureManager::ProcessLoadQueue()
@@ -1051,6 +1074,7 @@ void TextureManager::PostLoad(TextureManager::TextureInfo& textureInfo, std::vec
               {
                 // Url texture load success, But alpha mask texture load failed. Run as normal image upload.
                 DALI_LOG_ERROR("Alpha mask image loading failed! Image will not be masked\n");
+                PreMultiplyUnmasked(pixelBuffer, textureInfo);
                 UploadTextures(pixelBuffers, textureInfo);
                 NotifyObservers(textureInfo, true);
               }
@@ -1181,6 +1205,8 @@ void TextureManager::CheckForWaitingTexture(TextureManager::TextureInfo& maskTex
         }
         else
         {
+          PreMultiplyUnmasked(textureInfo.pixelBuffer, textureInfo);
+
           std::vector<PixelBuffer> pixelBuffers;
           pixelBuffers.push_back(textureInfo.pixelBuffer);
           UploadTextures(pixelBuffers, textureInfo);

@@ -19,6 +19,7 @@
 #include <dali-toolkit/internal/visuals/svg/svg-visual.h>
 
 // INTERNAL INCLUDES
+#include <dali-toolkit/internal/texture-manager/texture-manager-impl.h>
 #include <dali-toolkit/internal/visuals/image/image-visual-shader-factory.h>
 #include <dali-toolkit/internal/visuals/image/image-visual-shader-feature-builder.h>
 #include <dali-toolkit/internal/visuals/svg/svg-loader.h>
@@ -270,6 +271,7 @@ void SvgVisual::DoSetOnScene(Actor& actor)
     Vector2 imageSize = Vector2::ZERO;
     imageSize         = actor.GetProperty(Actor::Property::SIZE).Get<Vector2>();
     mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize);
+    ApplyBrokenImageBlending();
     actor.AddRenderer(mImpl->mRenderer);
 
     ResourceReady(Toolkit::Visual::ResourceStatus::FAILED);
@@ -383,6 +385,15 @@ void SvgVisual::EnablePreMultipliedAlpha(bool preMultiplied)
   }
 }
 
+void SvgVisual::ApplyBrokenImageBlending()
+{
+  const bool preMultiplied = TextureManager::IsAlphaPreMultiplied(mImpl->mRenderer.GetTextures());
+
+  // The shader takes the texture as pre-multiplied unless the renderer says otherwise.
+  mImpl->mRenderer.RegisterProperty(Toolkit::Visual::Property::PREMULTIPLIED_ALPHA, PREMULTIPLIED_ALPHA, preMultiplied ? 1.0f : 0.0f);
+  ApplyPreMultipliedAlpha(preMultiplied);
+}
+
 void SvgVisual::EmitResourceReady(Toolkit::Visual::ResourceStatus resourceStatus)
 {
   SvgVisualPtr self = this; // Keep reference until this API finished
@@ -398,6 +409,7 @@ void SvgVisual::EmitResourceReady(Toolkit::Visual::ResourceStatus resourceStatus
         Vector2 imageSize = Vector2::ZERO;
         imageSize         = actor.GetProperty(Actor::Property::SIZE).Get<Vector2>();
         mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize);
+        ApplyBrokenImageBlending();
       }
       actor.AddRenderer(mImpl->mRenderer);
     }
