@@ -257,6 +257,16 @@ private:
   void SetLoadingFailed();
 
   /**
+   * @brief Blends the way the texture in use holds its pixels.
+   *
+   * The pre-multiplication the application asked for is kept apart in mPreMultiplyAlphaOnLoad,
+   * so that a re-load still honours it.
+   *
+   * @param[in] preMultiplied Whether the texture in use holds pre-multiplied colors
+   */
+  void SetTexturePreMultiplied(bool preMultiplied);
+
+  /**
    * @brief Allocate mask data.
    * This is allocated only once.
    */
@@ -360,6 +370,8 @@ private:
 
   bool mStartFirstFrame : 1;
   bool mIsJumpTo : 1;
+  bool mPreMultiplyAlphaOnLoad : 1; ///< The pre-multiplication requested for a load. Kept apart from the IS_PREMULTIPLIED_ALPHA flag,
+                                    ///< which tracks what the texture in use holds, so that a re-load still honours the request.
   bool mNeedYuvToRgb : 1;           ///< true if we need to convert yuv to rgb.
   bool mNeedYuva : 1;               ///< true if the yuv texture has alpha.
   bool mEnableBrokenImage : 1;      ///< true if enable broken image.

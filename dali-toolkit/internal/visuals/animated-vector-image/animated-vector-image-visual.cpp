@@ -31,6 +31,7 @@
 #include <dali-toolkit/devel-api/visuals/animated-vector-image-visual-signals-devel.h>
 #include <dali-toolkit/devel-api/visuals/image-visual-properties-devel.h>
 #include <dali-toolkit/devel-api/visuals/visual-actions-devel.h>
+#include <dali-toolkit/internal/texture-manager/texture-manager-impl.h>
 #include <dali-toolkit/internal/visuals/animated-vector-image/vector-animation-manager.h>
 #include <dali-toolkit/internal/visuals/image/image-visual-shader-factory.h>
 #include <dali-toolkit/internal/visuals/image/image-visual-shader-feature-builder.h>
@@ -561,6 +562,7 @@ void AnimatedVectorImageVisual::DoSetOnScene(Actor& actor)
   {
     Vector2 imageSize = actor.GetProperty(Actor::Property::SIZE).Get<Vector2>();
     mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize, false);
+    ApplyBrokenImageBlending();
     actor.AddRenderer(mImpl->mRenderer);
     mRendererAdded = true;
     ResourceReady(Toolkit::Visual::ResourceStatus::FAILED);
@@ -827,6 +829,7 @@ void AnimatedVectorImageVisual::OnResourceReady(VectorAnimationTask::ResourceSta
       {
         Vector2 imageSize = actor.GetProperty(Actor::Property::SIZE).Get<Vector2>();
         mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize, false);
+        ApplyBrokenImageBlending();
         actor.AddRenderer(mImpl->mRenderer);
         ResourceReady(Toolkit::Visual::ResourceStatus::FAILED);
       }
@@ -945,6 +948,15 @@ void AnimatedVectorImageVisual::StopAnimation()
 
     mPlayState = DevelImageVisual::PlayState::STOPPED;
   }
+}
+
+void AnimatedVectorImageVisual::ApplyBrokenImageBlending()
+{
+  const bool preMultiplied = TextureManager::IsAlphaPreMultiplied(mImpl->mRenderer.GetTextures());
+
+  // The shader takes the texture as pre-multiplied unless the renderer says otherwise.
+  mImpl->mRenderer.RegisterProperty(Toolkit::Visual::Property::PREMULTIPLIED_ALPHA, PREMULTIPLIED_ALPHA, preMultiplied ? 1.0f : 0.0f);
+  ApplyPreMultipliedAlpha(preMultiplied);
 }
 
 void AnimatedVectorImageVisual::TriggerVectorRasterization()

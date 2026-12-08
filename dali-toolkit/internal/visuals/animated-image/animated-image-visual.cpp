@@ -340,6 +340,7 @@ AnimatedImageVisual::AnimatedImageVisual(VisualFactoryCache& factoryCache, Image
   mSamplingMode(SamplingMode::BOX_THEN_LINEAR),
   mStartFirstFrame(false),
   mIsJumpTo(false),
+  mPreMultiplyAlphaOnLoad(mFactoryCache.GetPreMultiplyOnLoad()),
   mNeedYuvToRgb(false),
   mNeedYuva(false),
   mEnableBrokenImage(true),
@@ -347,7 +348,7 @@ AnimatedImageVisual::AnimatedImageVisual(VisualFactoryCache& factoryCache, Image
   mUseBrokenImageRenderer(false),
   mUseSynchronousSizing(false)
 {
-  EnablePreMultipliedAlpha(mFactoryCache.GetPreMultiplyOnLoad());
+  SetTexturePreMultiplied(mPreMultiplyAlphaOnLoad);
 }
 
 AnimatedImageVisual::~AnimatedImageVisual()
@@ -564,6 +565,13 @@ void AnimatedImageVisual::DoCreateInstancePropertyMap(Property::Map& map) const
 
 void AnimatedImageVisual::EnablePreMultipliedAlpha(bool preMultiplied)
 {
+  // This is what the application asks for, so it is what the next load is requested with too.
+  mPreMultiplyAlphaOnLoad = preMultiplied;
+  SetTexturePreMultiplied(preMultiplied);
+}
+
+void AnimatedImageVisual::SetTexturePreMultiplied(bool preMultiplied)
+{
   if(mImpl->mRenderer)
   {
     if(mPreMultipliedAlphaIndex != Property::INVALID_INDEX)
@@ -578,7 +586,7 @@ void AnimatedImageVisual::EnablePreMultipliedAlpha(bool preMultiplied)
     }
   }
 
-  Visual::Base::EnablePreMultipliedAlpha(preMultiplied);
+  ApplyPreMultipliedAlpha(preMultiplied);
 }
 
 void AnimatedImageVisual::OnDoAction(const Dali::Property::Index actionId, const Dali::Property::Value& attributes)
@@ -614,6 +622,8 @@ void AnimatedImageVisual::OnDoAction(const Dali::Property::Index actionId, const
         mAnimatedImageLoading = AnimatedImageLoading::New(mImageUrl.GetUrl(), mImageUrl.IsLocalResource());
       }
 
+      // The frames are reloaded the way the application asked for, whatever the texture in use holds now.
+      SetTexturePreMultiplied(mPreMultiplyAlphaOnLoad);
       CreateImageCache(TextureManager::ReloadPolicy::FORCED);
 
       ResourceReady(Toolkit::Visual::ResourceStatus::PREPARING);
@@ -1224,10 +1234,10 @@ void AnimatedImageVisual::OnInitialize()
   }
 
   // Enable PreMultipliedAlpha if it need.
-  auto preMultiplyOnLoad = IsPreMultipliedAlphaEnabled() && !IsUsingCustomShader()
+  auto preMultiplyOnLoad = mPreMultiplyAlphaOnLoad && !IsUsingCustomShader()
                              ? TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD
                              : TextureManager::MultiplyOnLoad::LOAD_WITHOUT_MULTIPLY;
-  EnablePreMultipliedAlpha(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
+  SetTexturePreMultiplied(preMultiplyOnLoad == TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD);
 
   const auto& maskingData = GetMaskingDataOwner();
   if(maskingData)
@@ -1328,7 +1338,6 @@ void AnimatedImageVisual::SetImageSize(TextureSet& textureSet)
 void AnimatedImageVisual::FrameReady(TextureSet textureSet, uint32_t interval, bool preMultiplied)
 {
   auto imageCache = mImageCache;
-  EnablePreMultipliedAlpha(preMultiplied);
 
   // When image visual requested to load new frame to mImageCache and it is failed.
   if(!imageCache || !textureSet)
@@ -1343,6 +1352,8 @@ void AnimatedImageVisual::FrameReady(TextureSet textureSet, uint32_t interval, b
     return;
   }
 
+  // Blend the way the frame holds its pixels.
+  SetTexturePreMultiplied(preMultiplied);
   SetImageSize(textureSet);
 
   if(mStartFirstFrame)
@@ -1475,6 +1486,8 @@ void AnimatedImageVisual::SetLoadingFailed()
       mFactoryCache.UpdateBrokenImageRenderer(mImpl->mRenderer, imageSize);
       TextureSet textureSet = mImpl->mRenderer.GetTextures();
 
+      // The broken image is pre-multiplied only when its own loading made it so, so follow the texture.
+      SetTexturePreMultiplied(TextureManager::IsAlphaPreMultiplied(textureSet));
       SetImageSize(textureSet);
 
       if(!mRendererAdded)
