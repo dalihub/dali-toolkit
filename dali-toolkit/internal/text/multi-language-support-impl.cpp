@@ -988,18 +988,18 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
     return fontId;
   };
 
-  const auto* fontRunEnd = fontDescriptions.End();
-  const auto* fontDescriptionIt    = fontDescriptions.Begin();
-  const bool disjointFontRuns = std::adjacent_find(fontDescriptionIt, fontRunEnd,
-    [](const FontDescriptionRun& first, const FontDescriptionRun& second)
-  {
+  const auto* fontRunEnd        = fontDescriptions.End();
+  const auto* fontDescriptionIt = fontDescriptions.Begin();
+  const bool  disjointFontRuns  = std::adjacent_find(fontDescriptionIt, fontRunEnd,
+                                                     [](const FontDescriptionRun& first, const FontDescriptionRun& second)
+    {
     return first.characterRun.characterIndex + first.characterRun.numberOfCharacters > second.characterRun.characterIndex;
   }) == fontRunEnd;
 
   // For overlapping runs, the last active definition of each property wins.
   // Queue by original run order so nesting and out-of-order runs retain that precedence.
-  constexpr size_t fontFieldCount = 5u;
-  std::vector<const FontDescriptionRun*> pendingRuns;
+  constexpr size_t                                                           fontFieldCount = 5u;
+  std::vector<const FontDescriptionRun*>                                     pendingRuns;
   std::array<std::priority_queue<const FontDescriptionRun*>, fontFieldCount> activeRuns;
   if(!disjointFontRuns)
   {
@@ -1012,7 +1012,7 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
       return first->characterRun.characterIndex < second->characterRun.characterIndex;
     });
   }
-  auto nextRun = pendingRuns.cbegin();
+  auto                                           nextRun = pendingRuns.cbegin();
   std::array<FontDescriptionRun, fontFieldCount> overlappingRuns;
 
   CharacterIndex lastCharacter = startIndex + numberOfCharacters - 1u;
@@ -1029,7 +1029,7 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
     bool                             isDefaultFont        = true;
 
     const auto* matchingBegin = fontDescriptionIt;
-    const auto* matchingEnd = fontRunEnd;
+    const auto* matchingEnd   = fontRunEnd;
     if(disjointFontRuns)
     {
       while(fontDescriptionIt != fontRunEnd && index >= fontDescriptionIt->characterRun.characterIndex + fontDescriptionIt->characterRun.numberOfCharacters)
@@ -1037,13 +1037,13 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
         ++fontDescriptionIt;
       }
       matchingBegin = fontDescriptionIt;
-      matchingEnd = (fontDescriptionIt == fontRunEnd) ? fontRunEnd : fontDescriptionIt + 1;
+      matchingEnd   = (fontDescriptionIt == fontRunEnd) ? fontRunEnd : fontDescriptionIt + 1;
     }
     else
     {
       while(nextRun != pendingRuns.cend() && (*nextRun)->characterRun.characterIndex <= index)
       {
-        const auto* run = *nextRun++;
+        const auto*      run = *nextRun++;
         const std::array fields{bool(run->familyDefined), bool(run->weightDefined), bool(run->widthDefined),
                                 bool(run->slantDefined), bool(run->sizeDefined)};
         for(size_t field = 0u; field < fontFieldCount; ++field)
@@ -1056,7 +1056,7 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
       }
 
       std::array<const FontDescriptionRun*, fontFieldCount> winners;
-      auto winnerEnd = winners.begin();
+      auto                                                  winnerEnd = winners.begin();
       for(auto& queue : activeRuns)
       {
         while(!queue.empty() &&
@@ -1069,14 +1069,31 @@ void MultilanguageSupport::ValidateFonts(TextAbstraction::FontClient& fontClient
           *winnerEnd++ = queue.top();
         }
       }
-      std::sort(winners.begin(), winnerEnd);
-      const auto uniqueEnd = std::unique(winners.begin(), winnerEnd);
-      const auto end = std::transform(winners.begin(), uniqueEnd, overlappingRuns.begin(), [](const auto* run)
+
+      if(winnerEnd != winners.begin())
       {
+        // DevNote: Each of the five field queues contributes at most one entry, so winnerEnd stays within winners.
+        // GCC 14 Release inlines std::sort's 16-element insertion path and reports an array-bounds error
+        // for this smaller array. Sort the at-most-five entries directly to avoid that false positive.
+        for(auto it = winners.begin() + 1; it != winnerEnd; ++it)
+        {
+          const auto* winner   = *it;
+          auto        position = it;
+          while(position != winners.begin() && winner < *(position - 1))
+          {
+            *position = *(position - 1);
+            --position;
+          }
+          *position = winner;
+        }
+      }
+      const auto uniqueEnd = std::unique(winners.begin(), winnerEnd);
+      const auto end       = std::transform(winners.begin(), uniqueEnd, overlappingRuns.begin(), [](const auto* run)
+            {
         return *run;
       });
-      matchingBegin = overlappingRuns.data();
-      matchingEnd = end;
+      matchingBegin        = overlappingRuns.data();
+      matchingEnd          = end;
     }
     MergeFontDescriptions(matchingBegin, matchingEnd, defaultFontDescription, defaultFontPointSize, fontSizeScale, index,
                           currentFontDescription, currentFontPointSize, isDefaultFont);

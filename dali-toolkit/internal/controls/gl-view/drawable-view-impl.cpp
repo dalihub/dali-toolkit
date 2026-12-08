@@ -38,7 +38,7 @@ namespace DALI_NAMESPACE::Toolkit::Internal
 class DrawableView::FrameCallback : public Dali::FrameCallbackInterface
 {
 public:
-  FrameCallback(EventThreadCallback* eventThreadCallback, Dali::Actor actor, uint32_t updateCount)
+  FrameCallback(Dali::Extension::EventThreadCallback* eventThreadCallback, Dali::Actor actor, uint32_t updateCount)
   : mEventTrigger(eventThreadCallback),
     mReferenceHolder(actor),
     mUpdateCount(updateCount)
@@ -67,9 +67,9 @@ private:
   }
 
 private:
-  EventThreadCallback* mEventTrigger{nullptr};
-  Dali::Actor          mReferenceHolder{};
-  uint32_t             mUpdateCount{0u};
+  Dali::Extension::EventThreadCallback* mEventTrigger{nullptr};
+  Dali::Actor                           mReferenceHolder{};
+  uint32_t                              mUpdateCount{0u};
 };
 
 Dali::Toolkit::GlView DrawableView::New(GlView::BackendMode backendMode)
@@ -190,7 +190,7 @@ void DrawableView::Terminate()
 
     if(DALI_LIKELY(Dali::Adaptor::IsAvailable()))
     {
-      mEventTrigger = std::unique_ptr<EventThreadCallback>(new EventThreadCallback(MakeCallback(this, &DrawableView::OnTerminateCompleted)));
+      mEventTrigger = std::unique_ptr<Dali::Extension::EventThreadCallback>(new Dali::Extension::EventThreadCallback(Dali::Callback<void()>::New(this, &DrawableView::OnTerminateCompleted)));
       DALI_LOG_DEBUG_INFO("DrawableView::Terminate Trigger Id(%d)\n", mEventTrigger->GetId());
 
       // Ensure to trigger callbacks after 2 frames.

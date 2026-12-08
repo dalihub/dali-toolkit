@@ -113,13 +113,13 @@ void LoadSceneMetadata(const Dali::String& url, SceneMetadata& sceneMetadata)
     return;
   }
 
-  std::string      jsBuffer = ToStdString(daliBuffer);
-  json::unique_ptr root(json_parse(jsBuffer.c_str(), jsBuffer.size()));
-  if(!root)
+  std::string    jsBuffer = ToStdString(daliBuffer);
+  json::Document root;
+  if(!root.Parse(jsBuffer))
   {
     throw std::runtime_error("Failed to parse " + stdUrl);
   }
-  auto& rootObj = js::Cast<json_object_s>(*root);
+  auto& rootObj = js::Object(*root.GetRoot());
 
   static bool setObjectReaders = true;
   if(setObjectReaders)

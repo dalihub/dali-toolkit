@@ -26,7 +26,9 @@
 #include <dali-scene3d/internal/loader/gltf2-util.h>
 #include <dali-test-suite-utils.h>
 #include <dali-toolkit-test-suite-utils.h>
+#include <dali/devel-api/animation/key-frames-devel.h>
 #include <dali/integration-api/string-utils.h>
+#include <cmath>
 #include <string_view>
 
 using namespace Dali;
@@ -84,6 +86,14 @@ struct Context
 
   Dali::Scene3D::Loader::Internal::Gltf2LoaderImpl loader;
 };
+
+Property::Value ReadKeyFrame(const AnimationDefinition& animation, Index propertyIndex, uint32_t keyIndex)
+{
+  float           time;
+  Property::Value value;
+  DevelKeyFrames::GetKeyFrame(animation.GetPropertyAt(propertyIndex).mKeyFrames, keyIndex, time, value);
+  return value;
+}
 
 struct ExceptionMessageStartsWith
 {
@@ -933,7 +943,7 @@ int UtcDaliGltfLoaderTextureTransform(void)
 
 int UtcDaliGltfDocumentRejectsIncompleteReferences(void)
 {
-  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  namespace Gltf          = Dali::Scene3D::Loader::Internal::Gltf2Util;
   const char* documents[] = {
     "[]",
     "{}",
@@ -949,10 +959,11 @@ int UtcDaliGltfDocumentRejectsIncompleteReferences(void)
   for(const char* source : documents)
   {
     tet_infoline(source);
-    json::unique_ptr root(json_parse(source, strlen(source)));
+    json::Document root;
+    DALI_TEST_CHECK(root.Parse(source));
     gltf2::Document document;
-    bool rendererModel = false;
-    DALI_TEST_CHECK(root && !Gltf::GenerateDocument(root, document, rendererModel));
+    bool            rendererModel = false;
+    DALI_TEST_CHECK(!Gltf::GenerateDocument(root, document, rendererModel));
   }
   END_TEST;
 }
@@ -999,11 +1010,12 @@ int UtcDaliGltfAnimationUsesIndependentBuffers(void)
     }]
   })";
 
-  json::unique_ptr root(json_parse(source, sizeof(source) - 1u));
+  json::Document root;
+  DALI_TEST_CHECK(root.Parse(source));
   gltf2::Document document;
-  bool rendererModel = false;
-  DALI_TEST_CHECK(root && Gltf::GenerateDocument(root, document, rendererModel));
-  Context context;
+  bool            rendererModel = false;
+  DALI_TEST_CHECK(Gltf::GenerateDocument(root, document, rendererModel));
+  Context                 context;
   Gltf::ConversionContext conversion{context.loadResult, "", INVALID_INDEX, {}, {}};
   Gltf::ConvertGltfToContext(document, conversion, rendererModel);
   DALI_TEST_EQUALS(context.scene.GetNodeCount(), 1u, TEST_LOCATION);
@@ -1011,5 +1023,246 @@ int UtcDaliGltfAnimationUsesIndependentBuffers(void)
   const auto& animation = context.animations[0];
   DALI_TEST_EQUALS(animation.GetPropertyCount(), 1u, TEST_LOCATION);
   DALI_TEST_EQUALS(animation.GetDuration(), 2.0f, TEST_LOCATION);
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationValidatesChannelAccessors(void)
+{
+  ToolkitTestApplication application;
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  using Channel  = gltf2::Animation::Channel;
+
+  auto propertyCount = [](const char* model, auto changeFirstChannel)
+  {
+    const std::string path   = std::string(TEST_RESOURCE_DIR) + "/" + model;
+    const auto        source = LoadTextFile(path.c_str());
+    json::Document    root;
+    DALI_TEST_CHECK(root.Parse(std::string_view(source.CStr(), source.Size())));
+    gltf2::Document document;
+    bool            rendererModel = false;
+    if(!Gltf::GenerateDocument(root, document, rendererModel))
+    {
+      return INVALID_INDEX;
+    }
+    changeFirstChannel(document.mAnimations.at(0).mChannels.at(0));
+    Context                 context;
+    Gltf::ConversionContext conversion{context.loadResult, TEST_RESOURCE_DIR "/", INVALID_INDEX, {}, {}};
+    Gltf::ConvertGltfToContext(document, conversion, rendererModel);
+    return context.animations[0].GetPropertyCount();
+  };
+
+  const char* rotation  = "AnimatedTriangle.gltf";
+  const char* wheels    = "CesiumMilkTruckQuantized.gltf";
+  const char* weights   = "AnimatedMorphCubeQuantized.gltf";
+  auto        unchanged = [](Channel&) {};
+  DALI_TEST_EQUALS(propertyCount(rotation, unchanged), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(wheels, unchanged), 2u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(weights, unchanged), 2u, TEST_LOCATION);
+
+  using Component = gltf2::Component;
+  using Shape     = gltf2::AccessorType;
+  using Target    = Channel::Target;
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  { c.mSampler->mInput->mComponentType = Component::UNSIGNED_INT; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  { c.mSampler->mInput->mType = Shape::VEC2; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  { c.mSampler->mOutput->mNormalized = true; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  { c.mSampler->mOutput->mType = Shape::SCALAR; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  { c.mTarget.mPath = Target::INVALID; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  {
+    c.mSampler->mInterpolation = gltf2::Animation::Sampler::Interpolation::CUBICSPLINE;
+  }),
+                   0u, TEST_LOCATION);
+
+  // The other wheel still animates when the first wheel's integer output is unnormalized.
+  DALI_TEST_EQUALS(propertyCount(wheels, [](Channel& c)
+  { c.mSampler->mOutput->mNormalized = false; }),
+                   1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(weights, [](Channel& c)
+  { c.mSampler->mOutput->mCount = c.mSampler->mInput->mCount; }),
+                   0u, TEST_LOCATION);
+  DALI_TEST_EQUALS(propertyCount(weights, [](Channel& c)
+  { --c.mSampler->mOutput->mCount; }),
+                   0u, TEST_LOCATION);
+  // A mesh without morph targets cannot use a weights channel.
+  DALI_TEST_EQUALS(propertyCount(rotation, [](Channel& c)
+  {
+    c.mTarget.mPath            = Target::WEIGHTS;
+    c.mSampler->mOutput->mType = Shape::SCALAR;
+  }),
+                   0u, TEST_LOCATION);
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationNormalizedKeyFrameValues(void)
+{
+  ToolkitTestApplication application;
+  Context                wheels;
+  DALI_TEST_CHECK(wheels.loader.LoadModel(TEST_RESOURCE_DIR "/CesiumMilkTruckQuantized.gltf", wheels.loadResult));
+  const auto wheel = ReadKeyFrame(wheels.animations[0], 0u, 0u).Get<Quaternion>();
+  // The first wheel key stores the signed shorts (0, -2899, 0, 32638).
+  DALI_TEST_EQUALS(wheel.AsVector(), Vector4(0.0f, -0.08847452f, 0.0f, 0.99607844f), 0.00001f, TEST_LOCATION);
+
+  Context morph;
+  DALI_TEST_CHECK(morph.loader.LoadModel(TEST_RESOURCE_DIR "/AnimatedMorphCubeQuantized.gltf", morph.loadResult));
+  // Frame 80 stores the two weights as unsigned bytes (85, 170).
+  DALI_TEST_EQUALS(ReadKeyFrame(morph.animations[0], 0u, 80u).Get<float>(), 1.0f / 3.0f, 0.00001f, TEST_LOCATION);
+  DALI_TEST_EQUALS(ReadKeyFrame(morph.animations[0], 1u, 80u).Get<float>(), 2.0f / 3.0f, 0.00001f, TEST_LOCATION);
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationSmallQuantizedRotation(void)
+{
+  ToolkitTestApplication application;
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  // The first key is the same small X rotation encoded as (1,0,0,127),
+  // (258,0,0,32767), or a unit float quaternion. The final key is identity.
+  const char     source[] = R"({
+    "asset":{"version":"2.0"},"scenes":[{"nodes":[0,1,2]}],"nodes":[{},{},{}],
+    "buffers":[{"byteLength":64,"uri":"data:application/octet-stream;base64,AACAPgAAgD8BAAB/AAAAfwIBAAAAAP9/AAAAAAAA/3/+AAE8AAAAAAAAAAD4/X8/AAAAAAAAAAAAAAAAAACAPw=="}],
+    "bufferViews":[{"buffer":0,"byteLength":8},{"buffer":0,"byteOffset":8,"byteLength":8},
+                   {"buffer":0,"byteOffset":16,"byteLength":16},{"buffer":0,"byteOffset":32,"byteLength":32}],
+    "accessors":[{"bufferView":0,"componentType":5126,"type":"SCALAR","count":2,"min":[0.25],"max":[1]},
+                 {"bufferView":1,"componentType":5120,"type":"VEC4","count":2,"normalized":true},
+                 {"bufferView":2,"componentType":5122,"type":"VEC4","count":2,"normalized":true},
+                 {"bufferView":3,"componentType":5126,"type":"VEC4","count":2}],
+    "animations":[{"samplers":[{"input":0,"output":1},{"input":0,"output":2},{"input":0,"output":3}],
+                   "channels":[{"sampler":0,"target":{"node":0,"path":"rotation"}},
+                               {"sampler":1,"target":{"node":1,"path":"rotation"}},
+                               {"sampler":2,"target":{"node":2,"path":"rotation"}}]}]
+  })";
+  json::Document root;
+  DALI_TEST_CHECK(root.Parse(source));
+  gltf2::Document document;
+  bool            rendererModel = false;
+  DALI_TEST_CHECK(Gltf::GenerateDocument(root, document, rendererModel));
+  Context                 context;
+  Gltf::ConversionContext conversion{context.loadResult, "", INVALID_INDEX, {}, {}};
+  Gltf::ConvertGltfToContext(document, conversion, rendererModel);
+  const auto& animation = context.animations[0];
+  DALI_TEST_EQUALS(animation.GetPropertyCount(), 3u, TEST_LOCATION);
+  const auto reference = ReadKeyFrame(animation, 2u, 1u).Get<Quaternion>();
+  DALI_TEST_EQUALS(reference.AsVector(), Vector4(0.00787377f, 0.0f, 0.0f, 0.999969f), 0.00001f, TEST_LOCATION);
+  for(uint32_t property = 0u; property < 2u; ++property)
+  {
+    // Both the inserted key at zero and the first source key at 0.25 must retain the rotation.
+    DALI_TEST_EQUALS(DevelKeyFrames::GetKeyFrameCount(animation.GetPropertyAt(property).mKeyFrames), 3u, TEST_LOCATION);
+    for(uint32_t key = 0u; key < 2u; ++key)
+    {
+      const auto rotation = ReadKeyFrame(animation, property, key).Get<Quaternion>();
+      DALI_TEST_EQUALS(rotation.AsVector(), reference.AsVector(), 0.00001f, TEST_LOCATION);
+    }
+    DALI_TEST_EQUALS(ReadKeyFrame(animation, property, 2u).Get<Quaternion>(), Quaternion::IDENTITY, TEST_LOCATION);
+  }
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationPlaysStepChannels(void)
+{
+  ToolkitTestApplication application;
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  // Keys at 0.25, 0.5 and 1 second. Translation and scale share values
+  // (2, 6, 10) but use different interpolation; weights are normalized bytes.
+  const char     source[] = R"({
+    "asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],
+    "meshes":[{"primitives":[{"attributes":{"POSITION":3},"targets":[{"POSITION":3},{"POSITION":3}]}]}],
+    "buffers":[{"byteLength":92,"uri":"data:application/octet-stream;base64,AACAPgAAAD8AAIA/AAAAQAAAAEAAAABAAADAQAAAwEAAAMBAAAAgQQAAIEEAACBBAP//AIBAAAAAAAAAAAAAAAAAAAAAAIA/AAAAAAAAAAAAAAAAAACAPwAAAAA="}],
+    "bufferViews":[{"buffer":0,"byteLength":12},{"buffer":0,"byteOffset":12,"byteLength":36},
+                   {"buffer":0,"byteOffset":48,"byteLength":6},{"buffer":0,"byteOffset":56,"byteLength":36,"target":34962}],
+    "accessors":[{"bufferView":0,"componentType":5126,"type":"SCALAR","count":3,"min":[0.25],"max":[1]},
+                 {"bufferView":1,"componentType":5126,"type":"VEC3","count":3},
+                 {"bufferView":2,"componentType":5121,"type":"SCALAR","count":6,"normalized":true},
+                 {"bufferView":3,"componentType":5126,"type":"VEC3","count":3,"min":[0,0,0],"max":[1,1,0]}],
+    "animations":[{"samplers":[{"input":0,"output":2,"interpolation":"STEP"},
+                               {"input":0,"output":1,"interpolation":"STEP"},{"input":0,"output":1}],
+                   "channels":[{"sampler":0,"target":{"node":0,"path":"weights"}},
+                               {"sampler":1,"target":{"node":0,"path":"translation"}},
+                               {"sampler":2,"target":{"node":0,"path":"scale"}}]}]
+  })";
+  json::Document root;
+  DALI_TEST_CHECK(root.Parse(source));
+  gltf2::Document document;
+  bool            rendererModel = false;
+  DALI_TEST_CHECK(Gltf::GenerateDocument(root, document, rendererModel));
+  Context                 context;
+  Gltf::ConversionContext conversion{context.loadResult, "", INVALID_INDEX, {}, {}};
+  Gltf::ConvertGltfToContext(document, conversion, rendererModel);
+  DALI_TEST_EQUALS(context.animations.Count(), 1u, TEST_LOCATION);
+  auto& definition = context.animations[0];
+
+  Actor actor = Actor::New();
+  application.GetScene().Add(actor);
+  auto weight0   = actor.RegisterProperty("uBlendShapeWeight[0]", -1.0f);
+  auto weight1   = actor.RegisterProperty("uBlendShapeWeight[1]", -1.0f);
+  auto animation = definition.ReAnimate([&](const AnimatedProperty&)
+  { return actor; });
+  animation.Play();
+  auto check = [&](float progress, float step, float linear, float firstWeight, float secondWeight)
+  {
+    animation.SetCurrentProgress(progress);
+    application.SendNotification();
+    application.Render(0);
+    DALI_TEST_EQUALS(actor.GetCurrentProperty<Vector3>(Actor::Property::POSITION).x, step, 0.00001f, TEST_LOCATION);
+    DALI_TEST_EQUALS(actor.GetCurrentProperty<Vector3>(Actor::Property::SCALE).x, linear, 0.00001f, TEST_LOCATION);
+    DALI_TEST_EQUALS(actor.GetCurrentProperty<float>(weight0), firstWeight, 0.00001f, TEST_LOCATION);
+    DALI_TEST_EQUALS(actor.GetCurrentProperty<float>(weight1), secondWeight, 0.00001f, TEST_LOCATION);
+  };
+  check(0.0f, 2.0f, 2.0f, 0.0f, 1.0f);
+  check(0.375f, 2.0f, 4.0f, 0.0f, 1.0f);
+  check(std::nextafter(0.5f, 0.0f), 2.0f, 6.0f, 0.0f, 1.0f);
+  check(0.5f, 6.0f, 6.0f, 1.0f, 0.0f);
+  check(0.75f, 6.0f, 8.0f, 1.0f, 0.0f);
+  check(1.0f, 10.0f, 10.0f, 128.0f / 255.0f, 64.0f / 255.0f);
+  DALI_TEST_EQUALS(definition.GetPropertyCount(), 4u, TEST_LOCATION);
+  END_TEST;
+}
+
+int UtcDaliGltfAnimationSkipsCubicChannel(void)
+{
+  ToolkitTestApplication application;
+  namespace Gltf = Dali::Scene3D::Loader::Internal::Gltf2Util;
+  // Two rotation tracks use normalized bytes and unsigned shorts. A third
+  // track contains two complete cubic translation keys including tangents.
+  const char     source[] = R"({
+    "asset":{"version":"2.0"},"scenes":[{"nodes":[0,1]}],"nodes":[{},{}],
+    "buffers":[{"byteLength":104,"uri":"data:application/octet-stream;base64,AAAAAAAAgD+AAAAAAAAAfwAAAAAAAP//AAAAAJmZzMwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}],
+    "bufferViews":[{"buffer":0,"byteLength":8},{"buffer":0,"byteOffset":8,"byteLength":8},
+                   {"buffer":0,"byteOffset":16,"byteLength":16},{"buffer":0,"byteOffset":32,"byteLength":72}],
+    "accessors":[{"bufferView":0,"componentType":5126,"type":"SCALAR","count":2,"min":[0],"max":[1]},
+                 {"bufferView":1,"componentType":5120,"type":"VEC4","count":2,"normalized":true},
+                 {"bufferView":2,"componentType":5123,"type":"VEC4","count":2,"normalized":true,"min":[0,0,0,52428],"max":[0,0,39321,65535]},
+                 {"bufferView":3,"componentType":5126,"type":"VEC3","count":6}],
+    "animations":[{"samplers":[{"input":0,"output":3,"interpolation":"CUBICSPLINE"},
+                               {"input":0,"output":1},{"input":0,"output":2}],
+                   "channels":[{"sampler":0,"target":{"node":0,"path":"translation"}},
+                               {"sampler":1,"target":{"node":0,"path":"rotation"}},
+                               {"sampler":2,"target":{"node":1,"path":"rotation"}}]}]
+  })";
+  json::Document root;
+  DALI_TEST_CHECK(root.Parse(source));
+  gltf2::Document document;
+  bool            rendererModel = false;
+  DALI_TEST_CHECK(Gltf::GenerateDocument(root, document, rendererModel));
+  Context                 context;
+  Gltf::ConversionContext conversion{context.loadResult, "", INVALID_INDEX, {}, {}};
+  Gltf::ConvertGltfToContext(document, conversion, rendererModel);
+  const auto& animation = context.animations[0];
+  DALI_TEST_EQUALS(animation.GetPropertyCount(), 2u, TEST_LOCATION);
+  DALI_TEST_EQUALS(animation.GetDuration(), 1.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(animation.GetPropertyAt(0).mPropertyName, Dali::String("orientation"), TEST_LOCATION);
+  DALI_TEST_EQUALS(animation.GetPropertyAt(1).mPropertyName, Dali::String("orientation"), TEST_LOCATION);
+  const auto signedRotation   = ReadKeyFrame(animation, 0u, 0u).Get<Quaternion>();
+  const auto unsignedRotation = ReadKeyFrame(animation, 1u, 1u).Get<Quaternion>();
+  DALI_TEST_EQUALS(signedRotation.AsVector(), Vector4(-1.0f, 0.0f, 0.0f, 0.0f), 0.0001f, TEST_LOCATION);
+  DALI_TEST_EQUALS(unsignedRotation.AsVector(), Vector4(0.0f, 0.0f, 0.6f, 0.8f), 0.0001f, TEST_LOCATION);
   END_TEST;
 }

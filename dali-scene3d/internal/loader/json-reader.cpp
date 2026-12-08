@@ -18,48 +18,31 @@
 // CLASS HEADER
 #include <dali-scene3d/internal/loader/json-reader.h>
 
-// EXTERNAL INCLUDES
-#include <dali/public-api/common/dali-utility.h>
-#include <cstring>
-
 namespace json
 {
-int StrCmp(const json_string_s& js, const char* s)
+void Validate(const Node& node, Node::NodeType type)
 {
-  auto sSize   = strlen(s);
-  auto shorter = Dali::Min(js.string_size, sSize);
-  auto base    = strncmp(js.string, s, shorter);
-  return ((base != 0) || (sSize == js.string_size)) ? base : ((js.string_size < sSize) ? -s[shorter] : js.string[shorter]);
-}
-
-int StrCmp(const json_string_s& js, const std::string& s)
-{
-  auto sSize   = s.size();
-  auto shorter = Dali::Min(js.string_size, sSize);
-  auto base    = strncmp(js.string, s.c_str(), shorter);
-  return ((base != 0) || (sSize == js.string_size)) ? base : ((js.string_size < sSize) ? -s[shorter] : js.string[shorter]);
-}
-
-void Validate(const json_value_s& jv, json_type_e type)
-{
-  if(jv.type != type)
+  if(node.GetType() != type)
   {
-    throw std::runtime_error("Invalid type; expected: " + std::to_string(type) + ", got: " + std::to_string(jv.type));
+    throw std::runtime_error("Invalid JSON node type");
   }
 }
 
-json_value_s* FindObjectChild(const std::string& key, json_object_s& obj)
+const Node& Object(const Node& node)
 {
-  auto i = obj.start;
-  while(i)
-  {
-    if(0 == StrCmp(*i->name, key))
-    {
-      return i->value;
-    }
-    i = i->next;
-  }
-  return nullptr;
+  Validate(node, Node::OBJECT);
+  return node;
+}
+
+const Node& Array(const Node& node)
+{
+  Validate(node, Node::ARRAY);
+  return node;
+}
+
+const Node* FindObjectChild(const std::string& key, const Node& object)
+{
+  return Object(object).GetChild(key);
 }
 
 } // namespace json

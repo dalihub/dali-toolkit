@@ -340,6 +340,7 @@ private: // Internal Load Request API
    * @param[in] maskTextureId         The texture id of an image to mask this with
    *                                  (can be INVALID if no masking required)
    * @param[in] previousTextureId     The texture id of an image which the requestor already has before
+   * @param[out] textureId            The texture id assigned before notifying the observer
    * @param[in] contentScale          The scale factor to apply to the image before masking
    * @param[in] desiredSize           The size the image is likely to appear at. This can be set to 0,0 for automatic
    * @param[in] samplingMode          The SamplingMode to use
@@ -353,12 +354,12 @@ private: // Internal Load Request API
    * @param[in] preMultiplyOnLoad True if the image color should be multiplied by it's alpha.
    * @param[in] synchronousLoading    True if the frame should be loaded synchronously. If you skip this parameter,
    *                                  default is false.
-   * @return                          A TextureId to use as a handle to reference this Texture
    */
-  TextureId RequestLoad(
+  void RequestLoad(
     const VisualUrl&                     url,
     const TextureManager::TextureId      maskTextureId,
     const TextureManager::TextureId      previousTextureId,
+    TextureManager::TextureId&           textureId,
     const float                          contentScale,
     const ImageDimensions&               desiredSize,
     const Dali::SamplingMode::Type       samplingMode,
@@ -398,6 +399,7 @@ private: // Internal Load Request API
    *                                  to INVALID_TEXTURE_ID
    * @param[in] previousTextureId     The texture id of an image which the requestor already has before. It will be used
    *                                  when reloadPolicy is FORCED.
+   * @param[out] textureId            The texture id assigned before notifying the observer
    * @param[in] contentScale          The scaling factor to apply to the content when masking
    * @param[in] desiredSize           The size the image is likely to appear at. This can be set to 0,0 for automatic
    * @param[in] samplingMode          The SamplingMode to use
@@ -414,12 +416,12 @@ private: // Internal Load Request API
    * @param[in] frameIndex            The frame index of a frame to be loaded frame
    * @param[in] synchronousLoading    True if the frame should be loaded synchronously. If you skip this parameter,
    *                                  default is false.
-   * @return                          A TextureId to use as a handle to reference this Texture
    */
-  TextureId RequestLoadInternal(
+  void RequestLoadInternal(
     const VisualUrl&                     url,
     const TextureManager::TextureId      maskTextureId,
     const TextureManager::TextureId      previousTextureId,
+    TextureManager::TextureId&           textureId,
     const float                          contentScale,
     const Dali::ImageDimensions&         desiredSize,
     const Dali::SamplingMode::Type       samplingMode,
@@ -529,6 +531,13 @@ private:
    * @param[in] observer The observer wishing to observe the texture upload
    */
   void LoadTexture(TextureManager::TextureInfo& textureInfo, TextureUploadObserver* observer);
+
+  /**
+   * @brief Checks whether the mask is applied to the pixels of the image, as opposed to sampled at rendering.
+   * @param[in] maskTextureId The texture id of the mask. It can be invalid.
+   * @return True if the mask is applied to the pixels after the image is loaded.
+   */
+  bool IsMaskAppliedToPixels(const TextureManager::TextureId maskTextureId);
 
   /**
    * @brief Initiate load of textures queued whilst NotifyObservers invoking callbacks.

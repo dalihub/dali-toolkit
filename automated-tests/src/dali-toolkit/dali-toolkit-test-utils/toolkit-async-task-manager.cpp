@@ -161,7 +161,7 @@ private:
   Dali::Mutex mCompletedTasksMutex; ///< Mutex for mCompletedTasks. We cannot lock any mutex under this scope.
   Dali::Mutex mTasksMutex;          ///< Mutex for mTasks.        We cannot lock any mutex under this scope.
 
-  std::unique_ptr<EventThreadCallback> mTrigger;
+  std::unique_ptr<Dali::Extension::EventThreadCallback> mTrigger;
 
   struct TasksCompletedImpl;
   std::unique_ptr<TasksCompletedImpl> mTasksCompletedImpl; ///< TaskS completed signal interface for AsyncTaskManager.
@@ -328,7 +328,7 @@ private:
 
 struct AsyncTaskManager::TasksCompletedImpl
 {
-  TasksCompletedImpl(EventThreadCallback* trigger)
+  TasksCompletedImpl(Dali::Extension::EventThreadCallback* trigger)
   : mTrigger(trigger),
     mEmitCompletedTaskTriggered(false)
   {
@@ -612,7 +612,7 @@ private:
   };
 
 private:
-  EventThreadCallback* mTrigger; ///< EventThread callback trigger. (Not owned.)
+  Dali::Extension::EventThreadCallback* mTrigger; ///< EventThread callback trigger. (Not owned.)
 
   Dali::AsyncTaskManager::TasksCompletedId mTasksCompletedCount{0u};
 
@@ -642,7 +642,7 @@ Dali::AsyncTaskManager AsyncTaskManager::Get()
 AsyncTaskManager::AsyncTaskManager()
 : mTasks(GetNumberOfThreads(NUMBER_OF_ASYNC_THREADS_ENV, DEFAULT_NUMBER_OF_ASYNC_THREADS), [&]()
 { return TaskHelper(*this); }),
-  mTrigger(new EventThreadCallback(MakeCallback(this, &AsyncTaskManager::TaskCompleted))),
+  mTrigger(new Dali::Extension::EventThreadCallback(Dali::Callback<void()>::New(this, &AsyncTaskManager::TaskCompleted))),
   mTasksCompletedImpl(new TasksCompletedImpl(mTrigger.get()))
 {
 }

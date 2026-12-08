@@ -22,25 +22,33 @@
 #include <dali/integration-api/debug.h>
 
 #include <locale>
+#include <utility>
 
 namespace
 {
 #if defined(DEBUG_ENABLED)
 Debug::Filter* gAnimImgLogFilter = Debug::Filter::New(Debug::NoLogging, false, "LOG_ANIMATED_IMAGE");
 
-#define LOG_CACHE                                                                                                   \
-  if(gAnimImgLogFilter->IsEnabledFor(Debug::Concise))                                                               \
-  {                                                                                                                 \
-    std::ostringstream oss;                                                                                         \
-    oss.imbue(std::locale::classic());                                                                              \
-    oss << "Size:" << mQueue.Count() << " [ ";                                                                      \
-    for(std::size_t _i = 0; _i < mQueue.Count(); ++_i)                                                              \
-    {                                                                                                               \
-      oss << _i << "={ tex:" << mImageUrls[mQueue[_i].mUrlIndex].mTextureId << " urlId:" << mQueue[_i].mUrlIndex;   \
-      oss << " observer:" << mQueue[_i].mLoadObserver.get() << " rdy:" << (mQueue[_i].mReady ? "T" : "F") << "}, "; \
-    }                                                                                                               \
-    oss << " ]" << std::endl;                                                                                       \
-    DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "%s", oss.str().c_str());                                      \
+#define LOG_CACHE                                                                                                     \
+  if(gAnimImgLogFilter->IsEnabledFor(Debug::Concise))                                                                 \
+  {                                                                                                                   \
+    std::ostringstream oss;                                                                                           \
+    oss.imbue(std::locale::classic());                                                                                \
+    if(DALI_UNLIKELY(mBatchCancelled))                                                                                \
+    {                                                                                                                 \
+      oss << "Batch cancelled." << std::endl;                                                                         \
+    }                                                                                                                 \
+    else                                                                                                              \
+    {                                                                                                                 \
+      oss << "Size:" << mQueue.Count() << " [ ";                                                                      \
+      for(std::size_t _i = 0; _i < mQueue.Count(); ++_i)                                                              \
+      {                                                                                                               \
+        oss << _i << "={ tex:" << mTextureIds[mQueue[_i].mUrlIndex] << " urlId:" << mQueue[_i].mUrlIndex;             \
+        oss << " observer:" << mQueue[_i].mLoadObserver.get() << " rdy:" << (mQueue[_i].mReady ? "T" : "F") << "}, "; \
+      }                                                                                                               \
+      oss << " ]" << std::endl;                                                                                       \
+    }                                                                                                                 \
+    DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "%s", oss.str().c_str());                                        \
   }
 
 #else
@@ -59,19 +67,23 @@ namespace Toolkit
 {
 namespace Internal
 {
-RollingImageCache::RollingImageCache(TextureManager&                     textureManager,
-                                     ImageDimensions                     size,
-                                     Dali::SamplingMode::Type            samplingMode,
-                                     UrlList&                            urlList,
-                                     TextureManager::MaskingDataPointer& maskingData,
-                                     ImageCache::FrameReadyObserver&     observer,
-                                     uint16_t                            cacheSize,
-                                     uint16_t                            batchSize,
-                                     uint32_t                            interval,
-                                     bool                                preMultiplyOnLoad)
-: ImageCache(textureManager, size, samplingMode, maskingData, observer, batchSize, interval, preMultiplyOnLoad),
+RollingImageCache::RollingImageCache(TextureManager&                    textureManager,
+                                     ImageDimensions                    size,
+                                     Dali::SamplingMode::Type           samplingMode,
+                                     const ImageCache::UrlList&         urlList,
+                                     TextureManager::MaskingDataPointer maskingData,
+                                     ImageCache::FrameReadyObserver&    observer,
+                                     uint16_t                           cacheSize,
+                                     uint16_t                           batchSize,
+                                     uint32_t                           interval,
+                                     bool                               preMultiplyOnLoad,
+                                     TextureManager::ReloadPolicy       reloadPolicy)
+: ImageCache(textureManager, size, samplingMode, std::move(maskingData), observer, batchSize, interval, preMultiplyOnLoad),
   mImageUrls(urlList),
-  mQueue(cacheSize)
+  mTextureIds(urlList.size(), TextureManager::INVALID_TEXTURE_ID),
+  mQueue(cacheSize),
+  mBatchCancelled(false),
+  mReloadPolicies(reloadPolicy == TextureManager::ReloadPolicy::CACHED ? nullptr : std::make_unique<std::vector<TextureManager::ReloadPolicy>>(urlList.size(), reloadPolicy))
 {
 }
 
@@ -89,6 +101,8 @@ TextureSet RollingImageCache::Frame(uint32_t frameIndex)
     PopFrontCache();
     popExist = true;
   }
+
+  mBatchCancelled = false;
 
   // TODO: synchronous loading of first frame.
   if(popExist || mQueue.IsEmpty())
@@ -133,7 +147,7 @@ int32_t RollingImageCache::GetCurrentFrameIndex() const
 
 int32_t RollingImageCache::GetTotalFrameCount() const
 {
-  return mImageUrls.size();
+  return static_cast<int32_t>(static_cast<uint32_t>(mImageUrls.size()));
 }
 
 bool RollingImageCache::IsFrontReady() const
@@ -146,14 +160,16 @@ void RollingImageCache::LoadBatch(uint32_t frameIndex)
   // Try and load up to mBatchSize images, until the cache is filled.
   // Once the cache is filled, as frames progress, the old frame is
   // cleared, but not erased, and another image is loaded
-  for(unsigned int i = 0; i < mBatchSize && !mQueue.IsFull(); ++i)
+  for(unsigned int i = 0; i < mBatchSize && DALI_LIKELY(!mBatchCancelled) && !mQueue.IsFull(); ++i)
   {
     ImageFrame imageFrame;
 
-    VisualUrl& url           = mImageUrls[frameIndex].mUrl;
+    frameIndex = static_cast<uint32_t>(static_cast<std::size_t>(frameIndex) % mImageUrls.size());
+
+    const VisualUrl& url     = mImageUrls[frameIndex];
     imageFrame.mUrlIndex     = frameIndex;
     imageFrame.mReady        = false;
-    imageFrame.mLoadObserver = std::make_shared<LoadRequestObserver>(*this, frameIndex);
+    imageFrame.mLoadObserver = std::make_shared<LoadRequestObserver>(*this, weak_from_this(), frameIndex);
 
     mQueue.PushBack(imageFrame);
 
@@ -165,13 +181,17 @@ void RollingImageCache::LoadBatch(uint32_t frameIndex)
     auto preMultiplyOnLoading = mPreMultiplyOnLoad ? TextureManager::MultiplyOnLoad::MULTIPLY_ON_LOAD
                                                    : TextureManager::MultiplyOnLoad::LOAD_WITHOUT_MULTIPLY;
 
-    TextureManager::TextureId loadTextureId = TextureManager::INVALID_TEXTURE_ID;
-    TextureSet                textureSet    = mTextureManager.LoadTexture(
-      url, mDesiredSize, mSamplingMode, mMaskingData, synchronousLoading, loadTextureId, loadingStatus, imageFrame.mLoadObserver.get(), ENABLE_ORIENTATION_CORRECTION, TextureManager::ReloadPolicy::CACHED, preMultiplyOnLoading);
-    mImageUrls[imageFrame.mUrlIndex].mTextureId = loadTextureId;
+    auto reloadPolicy = mReloadPolicies ? (*mReloadPolicies)[frameIndex] : TextureManager::ReloadPolicy::CACHED;
+    if(mReloadPolicies)
+    {
+      (*mReloadPolicies)[frameIndex] = TextureManager::ReloadPolicy::CACHED;
+      // TODO : How can we remove mReloadPolicies when all frames are loaded?
+    }
+
+    TextureSet textureSet = mTextureManager.LoadTexture(
+      url, mDesiredSize, mSamplingMode, mMaskingData, synchronousLoading, mTextureIds[imageFrame.mUrlIndex], loadingStatus, imageFrame.mLoadObserver.get(), ENABLE_ORIENTATION_CORRECTION, reloadPolicy, preMultiplyOnLoading);
 
     ++frameIndex;
-    frameIndex %= mImageUrls.size();
   }
 }
 
@@ -190,7 +210,7 @@ TextureSet RollingImageCache::GetFrontTextureSet() const
 
 TextureManager::TextureId RollingImageCache::GetCachedTextureId(int index) const
 {
-  return mImageUrls[mQueue[index].mUrlIndex].mTextureId;
+  return mTextureIds[mQueue[index].mUrlIndex];
 }
 
 void RollingImageCache::PopFrontCache()
@@ -199,8 +219,11 @@ void RollingImageCache::PopFrontCache()
   mQueue.Front().mLoadObserver.reset(); ///< PopFront() did not call destructor of ImageFrame. LoadRequestObserver manually.
   ImageFrame imageFrame = mQueue.PopFront();
 
-  mTextureManager.RequestRemove(mImageUrls[imageFrame.mUrlIndex].mTextureId, requestObserver.get());
-  mImageUrls[imageFrame.mUrlIndex].mTextureId = TextureManager::INVALID_TEXTURE_ID;
+  if(mTextureIds[imageFrame.mUrlIndex] != TextureManager::INVALID_TEXTURE_ID)
+  {
+    mTextureManager.RequestRemove(mTextureIds[imageFrame.mUrlIndex], requestObserver.get());
+    mTextureIds[imageFrame.mUrlIndex] = TextureManager::INVALID_TEXTURE_ID;
+  }
 
   if(mMaskingData && mMaskingData->mAlphaMaskId != TextureManager::INVALID_TEXTURE_ID)
   {
@@ -213,6 +236,7 @@ void RollingImageCache::PopFrontCache()
 
 void RollingImageCache::ClearCache()
 {
+  mBatchCancelled = true;
   if(DALI_LIKELY(Dali::Adaptor::IsAvailable()))
   {
     while(!mQueue.IsEmpty())
@@ -225,31 +249,45 @@ void RollingImageCache::ClearCache()
 
 void RollingImageCache::OnLoadResult(LoadRequestObserver& requestObserver, uint32_t frameIndex, bool loadSuccess, TextureUploadObserver::TextureInformation textureInformation)
 {
-  DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "RollingImageCache::OnLoadResult(textureId:%d) start\n", textureInformation.textureId);
+  DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "RollingImageCache::OnLoadResult(textureId:%d, observer:%p, frameIndex:%d, loadSuccess:%d) start\n", textureInformation.textureId, &requestObserver, frameIndex, loadSuccess);
   LOG_CACHE;
+
+  if(DALI_UNLIKELY(mBatchCancelled))
+  {
+    DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "RollingImageCache::OnLoadResult() batch cancelled\n");
+    return;
+  }
 
   bool frontFrameReady = IsFrontReady();
   bool requestFound    = false;
   for(std::size_t i = 0; i < mQueue.Count(); ++i)
   {
-    if(mQueue[i].mLoadObserver.get() == &requestObserver)
+    if(mQueue[i].mUrlIndex == frameIndex)
     {
-      mQueue[i].mLoadObserver.reset();
-      mQueue[i].mReady = loadSuccess;
-      requestFound     = true;
-      break;
+      if(DALI_LIKELY(mQueue[i].mLoadObserver.get() == &requestObserver))
+      {
+        mQueue[i].mLoadObserver.reset();
+        mQueue[i].mReady = loadSuccess;
+        requestFound     = true;
+        break;
+      }
+      else
+      {
+        DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "RollingImageCache::OnLoadResult() Observer mismatched (has : %p but caller : %p)\n", mQueue[i].mLoadObserver.get(), &requestObserver);
+      }
     }
   }
 
   if(!requestFound)
   {
+    DALI_LOG_INFO(gAnimImgLogFilter, Debug::Concise, "RollingAnimatedImageCache::OnLoadResult() Observer mismatched\n");
     return;
   }
 
   if(loadSuccess)
   {
-    mLoadState                        = TextureManager::LoadState::LOAD_FINISHED;
-    mImageUrls[frameIndex].mTextureId = textureInformation.textureId;
+    mLoadState              = TextureManager::LoadState::LOAD_FINISHED;
+    mTextureIds[frameIndex] = textureInformation.textureId;
 
     if(!frontFrameReady && IsFrontReady())
     {

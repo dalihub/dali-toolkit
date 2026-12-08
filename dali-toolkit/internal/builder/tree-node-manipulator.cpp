@@ -332,7 +332,7 @@ void TreeNodeManipulator::SetString(const char* string)
   mNode->mStringValue = string;
 }
 
-void TreeNodeManipulator::SetInteger(int i)
+void TreeNodeManipulator::SetInteger(int32_t i)
 {
   DALI_ASSERT_DEBUG(mNode && "Operation on NULL JSON node");
   SetType(TreeNode::INTEGER);

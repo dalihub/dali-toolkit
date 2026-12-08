@@ -431,7 +431,7 @@ Texture GradientTextureCache::GenerateTexture(Gradient& gradient)
 
   uint32_t  bufferSize = GRADIENT_TEXTURE_SIZE * bpp;
   uint8_t*  pixels     = new uint8_t[bufferSize];
-  PixelData pixelData  = PixelData::New(pixels, bufferSize, GRADIENT_TEXTURE_SIZE, 1u, pixelFormat, PixelData::DELETE_ARRAY);
+  PixelData pixelData  = PixelData::New(pixels, bufferSize, GRADIENT_TEXTURE_SIZE, 1u, 0u, pixelFormat, PixelData::DELETE_ARRAY, true); // The lookup colors are pre-multiplied.
 
   int   segmentStart = 0;
   int   segmentEnd   = 0;

@@ -89,6 +89,20 @@ void PreMultiply(PixelBuffer pixelBuffer, TextureManager::MultiplyOnLoad preMult
   }
 }
 
+/**
+ * @brief Multiplies the colors of an image whose mask could not be loaded.
+ *
+ * The masking task multiplies the colors after it applied the mask. When the mask failed to load that task
+ * never runs, so the multiplication the image was requested with is done here.
+ */
+void PreMultiplyUnmasked(PixelBuffer pixelBuffer, const TextureManager::TextureInfo& textureInfo)
+{
+  if(textureInfo.preMultiplyOnLoad)
+  {
+    DevelPixelBufferOperations::MultiplyColorByAlpha(pixelBuffer);
+  }
+}
+
 } // Anonymous namespace
 
 TextureManager::MaskingData::MaskingData()
@@ -260,7 +274,7 @@ TextureSet TextureManager::LoadAnimatedImageTexture(
   }
   else
   {
-    textureId = RequestLoadInternal(url, alphaMaskId, textureId, contentScaleFactor, desiredSize, samplingMode, cropToMask, TextureManager::StorageType::UPLOAD_TO_TEXTURE, textureObserver, true, reloadPolicy, preMultiplyOnLoad, animatedImageLoading, frameIndex, false);
+    RequestLoadInternal(url, alphaMaskId, textureId, textureId, contentScaleFactor, desiredSize, samplingMode, cropToMask, TextureManager::StorageType::UPLOAD_TO_TEXTURE, textureObserver, true, reloadPolicy, preMultiplyOnLoad, animatedImageLoading, frameIndex, false);
 
     TextureManager::LoadState loadState = mTextureCacheManager.GetTextureState(textureId);
     if(loadState == TextureManager::LoadState::UPLOADED)
@@ -307,7 +321,8 @@ PixelBuffer TextureManager::LoadPixelBuffer(
   }
   else
   {
-    RequestLoadInternal(url, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, 1.0f, desiredSize, samplingMode, false, TextureManager::StorageType::RETURN_PIXEL_BUFFER, textureObserver, orientationCorrection, TextureManager::ReloadPolicy::FORCED, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, false);
+    TextureId textureId = INVALID_TEXTURE_ID;
+    RequestLoadInternal(url, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, textureId, 1.0f, desiredSize, samplingMode, false, TextureManager::StorageType::RETURN_PIXEL_BUFFER, textureObserver, orientationCorrection, TextureManager::ReloadPolicy::FORCED, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, false);
   }
 
   return pixelBuffer;
@@ -347,9 +362,10 @@ TextureSet TextureManager::LoadTexture(
     }
   }
 
-  textureId = RequestLoad(
+  RequestLoad(
     url,
     alphaMaskId,
+    textureId,
     textureId,
     contentScaleFactor,
     desiredSize,
@@ -395,13 +411,16 @@ TextureManager::TextureId TextureManager::RequestLoad(
   const TextureManager::MultiplyOnLoad preMultiplyOnLoad,
   const bool                           synchronousLoading)
 {
-  return RequestLoadInternal(url, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, 1.0f, desiredSize, samplingMode, false, TextureManager::StorageType::UPLOAD_TO_TEXTURE, observer, orientationCorrection, reloadPolicy, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
+  TextureId textureId = INVALID_TEXTURE_ID;
+  RequestLoadInternal(url, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, textureId, 1.0f, desiredSize, samplingMode, false, TextureManager::StorageType::UPLOAD_TO_TEXTURE, observer, orientationCorrection, reloadPolicy, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
+  return textureId;
 }
 
-TextureManager::TextureId TextureManager::RequestLoad(
+void TextureManager::RequestLoad(
   const VisualUrl&                     url,
   const TextureManager::TextureId      maskTextureId,
   const TextureManager::TextureId      previousTextureId,
+  TextureManager::TextureId&           textureId,
   const float                          contentScale,
   const Dali::ImageDimensions&         desiredSize,
   const Dali::SamplingMode::Type       samplingMode,
@@ -412,7 +431,7 @@ TextureManager::TextureId TextureManager::RequestLoad(
   const TextureManager::MultiplyOnLoad preMultiplyOnLoad,
   const bool                           synchronousLoading)
 {
-  return RequestLoadInternal(url, maskTextureId, previousTextureId, contentScale, desiredSize, samplingMode, cropToMask, TextureManager::StorageType::UPLOAD_TO_TEXTURE, observer, orientationCorrection, reloadPolicy, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
+  RequestLoadInternal(url, maskTextureId, previousTextureId, textureId, contentScale, desiredSize, samplingMode, cropToMask, TextureManager::StorageType::UPLOAD_TO_TEXTURE, observer, orientationCorrection, reloadPolicy, preMultiplyOnLoad, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
 }
 
 TextureManager::TextureId TextureManager::RequestMaskLoad(
@@ -422,14 +441,17 @@ TextureManager::TextureId TextureManager::RequestMaskLoad(
 {
   // Use the normal load procedure to get the alpha mask.
   // TODO : Is their any case to pre multiply required case?
-  auto preMultiply = TextureManager::MultiplyOnLoad::LOAD_WITHOUT_MULTIPLY;
-  return RequestLoadInternal(maskUrl, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, 1.0f, ImageDimensions(), Dali::SamplingMode::NO_FILTER, false, storageType, NULL, true, TextureManager::ReloadPolicy::CACHED, preMultiply, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
+  auto      preMultiply = TextureManager::MultiplyOnLoad::LOAD_WITHOUT_MULTIPLY;
+  TextureId textureId   = INVALID_TEXTURE_ID;
+  RequestLoadInternal(maskUrl, INVALID_TEXTURE_ID, INVALID_TEXTURE_ID, textureId, 1.0f, ImageDimensions(), Dali::SamplingMode::NO_FILTER, false, storageType, NULL, true, TextureManager::ReloadPolicy::CACHED, preMultiply, Dali::AnimatedImageLoading(), 0u, synchronousLoading);
+  return textureId;
 }
 
-TextureManager::TextureId TextureManager::RequestLoadInternal(
+void TextureManager::RequestLoadInternal(
   const VisualUrl&                     url,
   const TextureManager::TextureId      maskTextureId,
   const TextureManager::TextureId      previousTextureId,
+  TextureManager::TextureId&           textureId,
   const float                          contentScale,
   const Dali::ImageDimensions&         desiredSize,
   const Dali::SamplingMode::Type       samplingMode,
@@ -455,7 +477,7 @@ TextureManager::TextureId TextureManager::RequestLoadInternal(
     cacheIndex = mTextureCacheManager.FindCachedTexture(textureHash, url, desiredSize, samplingMode, storageType, maskTextureId, cropToMask, orientationCorrection, preMultiplyOnLoad, (animatedImageLoading) ? true : false, frameIndex);
   }
 
-  TextureManager::TextureId textureId = INVALID_TEXTURE_ID;
+  textureId = INVALID_TEXTURE_ID;
   // Check if the requested Texture exists in the cache.
   if(cacheIndex != INVALID_CACHE_INDEX)
   {
@@ -609,7 +631,8 @@ TextureManager::TextureId TextureManager::RequestLoadInternal(
         {
           // If pixelBuffer loading is failed in synchronously, call RequestRemove() method.
           RequestRemove(textureId, nullptr);
-          return INVALID_TEXTURE_ID;
+          textureId = INVALID_TEXTURE_ID;
+          return;
         }
 
         if(storageType == TextureManager::StorageType::KEEP_PIXEL_BUFFER) // For the mask image loading.
@@ -650,8 +673,6 @@ TextureManager::TextureId TextureManager::RequestLoadInternal(
       }
     }
   }
-
-  return textureId;
 }
 
 void TextureManager::RequestRemove(const TextureManager::TextureId textureId, TextureUploadObserver* observer)
@@ -888,7 +909,9 @@ void TextureManager::LoadTexture(TextureManager::TextureInfo& textureInfo, Textu
   textureInfo.loadState = TextureManager::LoadState::LOADING;
   if(!textureInfo.loadSynchronously)
   {
-    auto premultiplyOnLoad = (textureInfo.preMultiplyOnLoad && textureInfo.maskTextureId == INVALID_TEXTURE_ID) ? DevelAsyncImageLoader::PreMultiplyOnLoad::ON : DevelAsyncImageLoader::PreMultiplyOnLoad::OFF;
+    // A mask applied to the pixels has to come before the multiplication, so the masking task multiplies then.
+    // A mask sampled at rendering leaves the pixels alone, so they are multiplied as they are loaded.
+    auto premultiplyOnLoad = (textureInfo.preMultiplyOnLoad && !IsMaskAppliedToPixels(textureInfo.maskTextureId)) ? DevelAsyncImageLoader::PreMultiplyOnLoad::ON : DevelAsyncImageLoader::PreMultiplyOnLoad::OFF;
     if(textureInfo.animatedImageLoading)
     {
       mAsyncLoader->LoadAnimatedImage(textureInfo.textureId, textureInfo.animatedImageLoading, textureInfo.frameIndex, textureInfo.desiredSize, textureInfo.samplingMode, premultiplyOnLoad, textureInfo.loadYuvPlanes);
@@ -901,10 +924,23 @@ void TextureManager::LoadTexture(TextureManager::TextureInfo& textureInfo, Textu
   ObserveTexture(textureInfo, observer);
 }
 
+bool TextureManager::IsMaskAppliedToPixels(const TextureManager::TextureId maskTextureId)
+{
+  const TextureCacheIndex maskCacheIndex = mTextureCacheManager.GetCacheIndexFromId(maskTextureId);
+  return maskCacheIndex != INVALID_CACHE_INDEX &&
+         mTextureCacheManager[maskCacheIndex].storageType == TextureManager::StorageType::KEEP_PIXEL_BUFFER;
+}
+
 void TextureManager::ProcessLoadQueue()
 {
   for(auto&& element : mLoadQueue)
   {
+    if(element.mObserver)
+    {
+      DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "  Disconnect DestructionSignal to observer:%p\n", element.mObserver);
+      element.mObserver->DestructionSignal().Disconnect(this, &TextureManager::ObserverDestroyed);
+    }
+
     if(element.mTextureId == INVALID_TEXTURE_ID)
     {
       continue;
@@ -924,9 +960,6 @@ void TextureManager::ProcessLoadQueue()
       {
         if(element.mObserver)
         {
-          DALI_LOG_INFO(gTextureManagerLogFilter, Debug::Verbose, "  Disconnect DestructionSignal to observer:%p\n", element.mObserver);
-          element.mObserver->DestructionSignal().Disconnect(this, &TextureManager::ObserverDestroyed);
-
           EmitLoadComplete(element.mObserver, textureInfo, (textureInfo.loadState != TextureManager::LoadState::LOAD_FAILED));
         }
       }
@@ -1041,6 +1074,7 @@ void TextureManager::PostLoad(TextureManager::TextureInfo& textureInfo, std::vec
               {
                 // Url texture load success, But alpha mask texture load failed. Run as normal image upload.
                 DALI_LOG_ERROR("Alpha mask image loading failed! Image will not be masked\n");
+                PreMultiplyUnmasked(pixelBuffer, textureInfo);
                 UploadTextures(pixelBuffers, textureInfo);
                 NotifyObservers(textureInfo, true);
               }
@@ -1171,6 +1205,8 @@ void TextureManager::CheckForWaitingTexture(TextureManager::TextureInfo& maskTex
         }
         else
         {
+          PreMultiplyUnmasked(textureInfo.pixelBuffer, textureInfo);
+
           std::vector<PixelBuffer> pixelBuffers;
           pixelBuffers.push_back(textureInfo.pixelBuffer);
           UploadTextures(pixelBuffers, textureInfo);
