@@ -78,6 +78,15 @@ void CheckLayout(unsigned int scenario)
     model->mElideEnabled = scenario % 2u;
     model->mIgnoreSpacesAfterText = scenario % 2u;
     visual.mControlSize = area;
+
+    // In RTL the first logical glyph can become the last visual glyph.
+    // Give it an overhang so reordering can push the line past the wrap width.
+    if(engine.GetLayout() == Layout::Engine::MULTI_LINE_BOX &&
+       !logical.mBidirectionalParagraphInfo.Empty() && visual.mGlyphs.Count() > 1u)
+    {
+      visual.mGlyphs[0].width += visual.mGlyphs[0].advance;
+    }
+
     Layout::Parameters parameters(area, model, client, bidi);
     parameters.startGlyphIndex = 0u;
     parameters.numberOfGlyphs = visual.mGlyphs.Count();
@@ -95,6 +104,15 @@ void CheckLayout(unsigned int scenario)
       DALI_TEST_CHECK(line.glyphRun.glyphIndex + line.glyphRun.numberOfGlyphs <= visual.mGlyphs.Count());
       DALI_TEST_CHECK(line.characterRun.characterIndex + line.characterRun.numberOfCharacters <= logical.mText.Count());
       DALI_TEST_CHECK(std::isfinite(line.width) && line.ascender >= line.descender);
+    }
+    // A shortened line must not retain indices from its original mapping.
+    for(const auto& run : logical.mBidirectionalLineInfo)
+    {
+      const auto count = run.characterRun.numberOfCharacters;
+      for(CharacterIndex index = 0u; index < count; ++index)
+      {
+        DALI_TEST_CHECK(run.visualToLogicalMap && run.visualToLogicalMap[index] < count);
+      }
     }
     for(auto alignment : {HorizontalAlignment::BEGIN, HorizontalAlignment::CENTER, HorizontalAlignment::END})
     {

@@ -705,7 +705,9 @@ struct Engine::Impl
   {
     Vector<BidirectionalLineInfoRun>& bidirectionalLinesInfo = parameters.textModel->mLogicalModel->mBidirectionalLineInfo;
 
-    // Remove current reordered line.
+    // Release both maps before removing the current reordered line.
+    free(bidirectionalLinesInfo[bidiParameters.bidiLineIndex].visualToLogicalMap);
+    free(bidirectionalLinesInfo[bidiParameters.bidiLineIndex].visualToLogicalMapSecondHalf);
     bidirectionalLinesInfo.Erase(bidirectionalLinesInfo.Begin() + bidiParameters.bidiLineIndex);
 
     TextAbstraction::BidirectionalSupport bidirectionalSupport = parameters.bidirectionalSupport;

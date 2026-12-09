@@ -20,6 +20,7 @@
 
 // EXTERNAL INCLUDES
 #include <memory.h>
+#include <memory>
 
 namespace DALI_NAMESPACE
 {
@@ -189,10 +190,12 @@ void ReorderLine(TextAbstraction::BidirectionalSupport& bidirectionalSupport,
   lineInfoRun.characterRunForSecondHalfLine.numberOfCharacters = numberOfCharactersInSecondHalfLine;
 
   // Allocate space for the conversion maps.
-  // The memory is freed after the visual to logical to visual conversion tables are built in the logical model.
+  // Keep ownership until insertion succeeds; the logical model then frees the maps.
   lineInfoRun.visualToLogicalMap = numberOfCharacters ? reinterpret_cast<CharacterIndex*>(malloc(numberOfCharacters * sizeof(CharacterIndex))) : nullptr;
+  std::unique_ptr<CharacterIndex, decltype(&free)> visualToLogicalMap(lineInfoRun.visualToLogicalMap, &free);
 
   lineInfoRun.visualToLogicalMapSecondHalf = numberOfCharactersInSecondHalfLine ? reinterpret_cast<CharacterIndex*>(malloc(numberOfCharactersInSecondHalfLine * sizeof(CharacterIndex))) : nullptr;
+  std::unique_ptr<CharacterIndex, decltype(&free)> visualToLogicalMapSecondHalf(lineInfoRun.visualToLogicalMapSecondHalf, &free);
 
   if(nullptr != lineInfoRun.visualToLogicalMap)
   {
@@ -234,6 +237,8 @@ void ReorderLine(TextAbstraction::BidirectionalSupport& bidirectionalSupport,
 
   // Push the run into the vector.
   lineInfoRuns.Insert(lineInfoRuns.Begin() + bidiLineIndex, lineInfoRun);
+  visualToLogicalMap.release();
+  visualToLogicalMapSecondHalf.release();
 }
 
 bool GetMirroredText(TextAbstraction::BidirectionalSupport&       bidirectionalSupport,
