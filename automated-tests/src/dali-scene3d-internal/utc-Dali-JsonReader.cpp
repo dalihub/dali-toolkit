@@ -15,52 +15,56 @@
  *
  */
 
-// Enable debug log for test coverage
-#define DEBUG_ENABLED 1
-
+// EXTERNAL INCLUDES
 #include <dali-test-suite-utils.h>
-#include <string>
-#include "dali-scene3d/internal/loader/json-reader.h"
+#include <cstdint>
+#include <stdexcept>
+
+// INTERNAL INCLUDES
+#include <dali-scene3d/internal/loader/json-reader.h>
 
 using namespace Dali;
 
-#define JSON_STRING(x) #x, strlen(#x)
-
-int UtcDaliJsonReaderStrCmp(void)
-{
-  json_string_s jstr[]{
-    {JSON_STRING(hello)},
-    {JSON_STRING(hellew)},
-  };
-  DALI_TEST_EQUAL(json::StrCmp(jstr[0], "hello"), 0);
-
-  // return value of strncmp could be changed by the compile options.
-  int ret = json::StrCmp(jstr[1], "hello");
-  DALI_TEST_CHECK((ret == 'e' - 'o') || (ret == -1));
-
-  END_TEST;
-}
-
 int UtcDaliJsonReaderValidateThrow(void)
 {
-  json_value_s jval{nullptr, json_type_array};
-  DALI_TEST_THROWS(json::Validate(jval, json_type_object), std::runtime_error);
-  json::Validate(jval, json_type_array);
+  json::Document document;
+  DALI_TEST_CHECK(document.Parse("{\"items\": [1, 2]}"));
+  const json::Node& array = *document.GetRoot()->GetChild("items");
+  DALI_TEST_THROWS(json::Validate(array, json::Node::OBJECT), std::runtime_error);
+  json::Validate(array, json::Node::ARRAY);
 
   END_TEST;
 }
 
 int UtcDaliJsonReaderFindObjectChild(void)
 {
-  json_string_s         jkey{JSON_STRING(fudgeFactor)};
-  json_number_s         jActualValue{JSON_STRING(5.2)};
-  json_value_s          jvalue{&jActualValue, json_type_number};
-  json_object_element_s jobjelem{&jkey, &jvalue, nullptr};
+  json::Document document;
+  DALI_TEST_CHECK(document.Parse("{\"fudgeFactor\": 5.2}"));
+  const json::Node& object = *document.GetRoot();
 
-  json_object_s jobj{&jobjelem, 1};
+  DALI_TEST_EQUAL(json::FindObjectChild("fudgeFactor", object), object.GetChild("fudgeFactor"));
+  DALI_TEST_EQUAL(json::FindObjectChild("fudgeFactory", object), static_cast<const json::Node*>(nullptr));
 
-  DALI_TEST_EQUAL(json::FindObjectChild(jkey.string, jobj), &jvalue);
-  DALI_TEST_EQUAL(json::FindObjectChild("fudgeFactory", jobj), static_cast<json_value_s*>(nullptr));
+  END_TEST;
+}
+
+int UtcDaliJsonReaderUnsignedNumber(void)
+{
+  struct Item
+  {
+    uint32_t index{0u};
+  };
+
+  json::Document document;
+  DALI_TEST_CHECK(document.Parse("{\"index\": 4294967295}"));
+  const json::Node& integer = *document.GetRoot()->GetChild("index");
+  DALI_TEST_EQUAL(json::Read::Number<uint32_t>(integer), 4294967295u);
+
+  json::Reader<Item> reader;
+  reader.Register(*json::MakeProperty("index", json::Read::Number<uint32_t>, &Item::index));
+  Item item;
+  reader.Read(*document.GetRoot(), item);
+  DALI_TEST_EQUAL(item.index, 4294967295u);
 
   END_TEST;
 }

@@ -39,6 +39,9 @@ public:
    * @param[in] renderer The Renderer that is created.
    */
   virtual void OnRendererCreated(Renderer renderer) = 0;
+
+protected:
+  ~ModelPrimitiveModifyObserver() = default; // deliberately non-virtual these are transient objects and we don't want to pay for the vtable.
 };
 
 } // namespace Internal

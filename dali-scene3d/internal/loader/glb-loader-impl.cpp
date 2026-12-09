@@ -61,14 +61,14 @@ bool ReadChunk(std::istream& stream, uint32_t containerLength, uint32_t expected
   {
     return false;
   }
-  const auto remaining = containerLength - static_cast<uint32_t>(position) - sizeof(ChunkHeader);
+  const auto  remaining = containerLength - static_cast<uint32_t>(position) - sizeof(ChunkHeader);
   ChunkHeader header{};
   if(!stream.read(reinterpret_cast<char*>(&header), sizeof(header)) || header.chunkType != expectedType)
   {
     return false;
   }
   if(header.chunkLength > remaining ||
-     header.chunkLength > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()))
+     static_cast<uint64_t>(header.chunkLength) > static_cast<uint64_t>(std::numeric_limits<std::streamsize>::max()))
   {
     return false;
   }
@@ -119,8 +119,8 @@ bool GlbLoaderImpl::LoadModel(const Dali::String& url, Dali::Scene3D::Loader::Lo
     return false;
   }
 
-  json::unique_ptr root(json_parse(gltfText.c_str(), gltfText.size()));
-  if(!root)
+  json::Document root;
+  if(!root.Parse(gltfText))
   {
     DALI_LOG_ERROR("Failed to parse %s\n", stdUrl.c_str());
     return false;

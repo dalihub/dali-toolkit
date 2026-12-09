@@ -61,7 +61,7 @@ public:
     mTestFrameDrop(false),
     mNeedDroppedFrames(false),
     mUseNativeImage(false),
-    mEventThreadCallback(new EventThreadCallback(MakeCallback(this, &VectorAnimationRenderer::OnTriggered)))
+    mEventThreadCallback(new Dali::Extension::EventThreadCallback(Dali::Callback<void()>::New(this, &VectorAnimationRenderer::OnTriggered)))
   {
     mCount++;
 
@@ -315,7 +315,7 @@ public:
   uint32_t mRefreshDynamicPropertyCallCount{0};
 
   Dali::VectorAnimationRenderer::UploadCompletedSignalType mUploadCompletedSignal;
-  std::unique_ptr<EventThreadCallback>                     mEventThreadCallback;
+  std::unique_ptr<Dali::Extension::EventThreadCallback>    mEventThreadCallback;
 };
 
 uint32_t VectorAnimationRenderer::mCount = 0;

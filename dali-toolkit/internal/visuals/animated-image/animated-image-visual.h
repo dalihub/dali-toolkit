@@ -27,6 +27,7 @@
 #include <dali/public-api/common/intrusive-ptr.h>
 #include <dali/public-api/math/vector4.h>
 #include <dali/public-api/object/weak-handle.h>
+#include <memory>
 
 // INTERNAL INCLUDES
 #include <dali-toolkit/devel-api/visuals/animated-image-visual-actions-devel.h>
@@ -256,10 +257,30 @@ private:
   void SetLoadingFailed();
 
   /**
+   * @brief Blends the way the texture in use holds its pixels.
+   *
+   * The pre-multiplication the application asked for is kept apart in mPreMultiplyAlphaOnLoad,
+   * so that a re-load still honours it.
+   *
+   * @param[in] preMultiplied Whether the texture in use holds pre-multiplied colors
+   */
+  void SetTexturePreMultiplied(bool preMultiplied);
+
+  /**
    * @brief Allocate mask data.
    * This is allocated only once.
    */
   void AllocateMaskData();
+
+  /**
+   * @brief Get valid masking data pointer reference.
+   */
+  TextureManager::MaskingDataPointer& GetMaskingDataOwner();
+
+  /**
+   * @brief Get valid masking data pointer reference.
+   */
+  const TextureManager::MaskingDataPointer& GetMaskingDataOwner() const;
 
   /**
    * @brief Check whether the mask texture is loaded or not.
@@ -320,18 +341,18 @@ private:
   uint32_t                   mCurrentFrameIndex;
 
   // Variables for Multi-Image player
-  ImageCache::UrlList* mImageUrls;
-  ImageCache*          mImageCache;
-  uint16_t             mCacheSize;
-  uint16_t             mBatchSize;
-  uint16_t             mFrameDelay;
-  int16_t              mLoopCount;
-  int16_t              mCurrentLoopIndex;
+  ImageCache::UrlList*        mImageUrls;
+  std::shared_ptr<ImageCache> mImageCache;
+  uint16_t                    mCacheSize;
+  uint16_t                    mBatchSize;
+  uint16_t                    mFrameDelay;
+  int16_t                     mLoopCount;
+  int16_t                     mCurrentLoopIndex;
 
   // Variables for image visual properties.
   Dali::Toolkit::ImageVisual::LoadPolicy::Type    mLoadPolicy;
   Dali::Toolkit::ImageVisual::ReleasePolicy::Type mReleasePolicy;
-  TextureManager::MaskingDataPointer              mMaskingData;
+  TextureManager::MaskingDataPointer              mPendingMaskingData;
   Dali::ImageDimensions                           mDesiredSize;
   Dali::ImageDimensions                           mLastRequiredSize;
   float                                           mFrameSpeedFactor;
@@ -349,6 +370,8 @@ private:
 
   bool mStartFirstFrame : 1;
   bool mIsJumpTo : 1;
+  bool mPreMultiplyAlphaOnLoad : 1; ///< The pre-multiplication requested for a load. Kept apart from the IS_PREMULTIPLIED_ALPHA flag,
+                                    ///< which tracks what the texture in use holds, so that a re-load still honours the request.
   bool mNeedYuvToRgb : 1;           ///< true if we need to convert yuv to rgb.
   bool mNeedYuva : 1;               ///< true if the yuv texture has alpha.
   bool mEnableBrokenImage : 1;      ///< true if enable broken image.

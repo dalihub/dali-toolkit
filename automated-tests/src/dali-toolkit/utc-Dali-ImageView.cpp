@@ -16,6 +16,7 @@
  */
 
 #include <unistd.h>
+#include <filesystem>
 #include <sstream>
 
 // Need to override adaptor classes for toolkit test harness, so include
@@ -3508,6 +3509,213 @@ int UtcDaliImageViewSvgDesiredSize02(void)
     out << GL_TEXTURE_2D << ", " << 0u << ", " << desiredWidth << ", " << desiredHeight;
     DALI_TEST_CHECK(textureTrace.FindMethodAndParams("TexImage2D", out.str().c_str()));
   }
+
+  END_TEST;
+}
+
+int UtcDaliImageViewBrokenImageBlendFollowsTexture(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A failed image shows the broken image, and blends it the way its texture holds the pixels");
+
+  Toolkit::StyleManager styleManager = Toolkit::StyleManager::Get();
+
+  // A plain broken image is uploaded as it is loaded, so it is not pre-multiplied.
+  // An n-patch broken image is loaded the way the visual factory pre-multiplies, so it is.
+  struct Case
+  {
+    const char* brokenImage;
+    const char* url;
+    bool        preMultiplied;
+  };
+  const Case cases[] = {
+    {TEST_BROKEN_IMAGE_DEFAULT, "invalid-blend-image.png", false},
+    {TEST_BROKEN_IMAGE_S, "invalid-blend-image-with-npatch.png", true},
+    {TEST_BROKEN_IMAGE_DEFAULT, "invalid-blend-animated.gif", false},
+    {TEST_BROKEN_IMAGE_S, "invalid-blend-animated-with-npatch.gif", true},
+    {TEST_BROKEN_IMAGE_DEFAULT, TEST_RESOURCE_DIR "/invalid.svg", false},
+    {TEST_BROKEN_IMAGE_S, TEST_RESOURCE_DIR "/invalid1.svg", true},
+    {TEST_BROKEN_IMAGE_DEFAULT, "invalid.json", false},
+    {TEST_BROKEN_IMAGE_S, "invalid.json", true},
+  };
+
+  for(const auto& test : cases)
+  {
+    DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::SMALL, test.brokenImage);
+    DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::NORMAL, test.brokenImage);
+    DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::LARGE, test.brokenImage);
+
+    ImageView imageView = ImageView::New(test.url);
+    imageView.SetProperty(Actor::Property::SIZE, Vector2(200.f, 200.f));
+    application.GetScene().Add(imageView);
+    application.SendNotification();
+    application.Render(16);
+    for(int i = 0; i < 8 && imageView.GetVisualResourceStatus(ImageView::Property::IMAGE) != Visual::ResourceStatus::FAILED; ++i)
+    {
+      Test::WaitForEventThreadTrigger(1, 1);
+      application.SendNotification();
+      application.Render(16);
+    }
+    tet_printf("url:%s brokenImage:%s\n", test.url, test.brokenImage);
+    DALI_TEST_EQUALS(imageView.GetVisualResourceStatus(ImageView::Property::IMAGE), Visual::ResourceStatus::FAILED, TEST_LOCATION);
+    DALI_TEST_EQUALS(imageView.GetRendererCount(), 1u, TEST_LOCATION);
+
+    Renderer   renderer = imageView.GetRendererAt(0u);
+    TextureSet textures = renderer.GetTextures();
+    DALI_TEST_CHECK(textures && textures.GetTexture(0u));
+    DALI_TEST_EQUALS(textures.GetTexture(0u).IsAlphaPreMultiplied(), test.preMultiplied, TEST_LOCATION);
+    DALI_TEST_EQUALS(renderer.GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), test.preMultiplied, TEST_LOCATION);
+
+    // The shader takes the texture as pre-multiplied unless the renderer says otherwise.
+    const Property::Index uniformIndex = renderer.GetPropertyIndex("premultipliedAlpha");
+    if(!test.preMultiplied)
+    {
+      DALI_TEST_CHECK(uniformIndex != Property::INVALID_INDEX);
+    }
+    if(uniformIndex != Property::INVALID_INDEX)
+    {
+      DALI_TEST_EQUALS(renderer.GetProperty<float>(uniformIndex), test.preMultiplied ? 1.0f : 0.0f, TEST_LOCATION);
+    }
+
+    imageView.Unparent();
+    application.SendNotification();
+    application.Render(16);
+  }
+
+  END_TEST;
+}
+
+int UtcDaliImageViewReloadAfterFailureKeepsPreMultiplyRequest(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("An image that failed to load is still loaded pre-multiplied when the application reloads it");
+
+  // The plain broken image lowers the blending of the view while it is shown.
+  Toolkit::StyleManager styleManager = Toolkit::StyleManager::Get();
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::SMALL, TEST_BROKEN_IMAGE_DEFAULT);
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::NORMAL, TEST_BROKEN_IMAGE_DEFAULT);
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::LARGE, TEST_BROKEN_IMAGE_DEFAULT);
+
+  // A file that does not exist yet.
+  const std::filesystem::path path = std::filesystem::temp_directory_path() / "dali-toolkit-reload-after-failure.jpg";
+  std::filesystem::remove(path);
+
+  ImageView imageView = ImageView::New(path.string().c_str());
+  imageView.SetProperty(Actor::Property::SIZE, Vector2(200.f, 200.f));
+  application.GetScene().Add(imageView);
+  application.SendNotification();
+  application.Render(16);
+  for(int i = 0; i < 8 && imageView.GetVisualResourceStatus(ImageView::Property::IMAGE) != Visual::ResourceStatus::FAILED; ++i)
+  {
+    Test::WaitForEventThreadTrigger(1, 1);
+    application.SendNotification();
+    application.Render(16);
+  }
+  DALI_TEST_EQUALS(imageView.GetVisualResourceStatus(ImageView::Property::IMAGE), Visual::ResourceStatus::FAILED, TEST_LOCATION);
+  DALI_TEST_EQUALS(imageView.GetRendererCount(), 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(imageView.GetRendererAt(0u).GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), false, TEST_LOCATION);
+
+  // The file appears, and the application tries again.
+  std::filesystem::copy_file(TEST_RESOURCE_DIR "/gallery-small-1.jpg", path);
+  Property::Map attributes;
+  DevelControl::DoAction(imageView, ImageView::Property::IMAGE, DevelImageVisual::Action::RELOAD, attributes);
+  for(int i = 0; i < 8 && imageView.GetVisualResourceStatus(ImageView::Property::IMAGE) != Visual::ResourceStatus::READY; ++i)
+  {
+    Test::WaitForEventThreadTrigger(1, 1);
+    application.SendNotification();
+    application.Render(16);
+  }
+  std::filesystem::remove(path);
+  DALI_TEST_EQUALS(imageView.GetVisualResourceStatus(ImageView::Property::IMAGE), Visual::ResourceStatus::READY, TEST_LOCATION);
+  DALI_TEST_EQUALS(imageView.GetRendererCount(), 1u, TEST_LOCATION);
+
+  Renderer   renderer = imageView.GetRendererAt(0u);
+  TextureSet textures = renderer.GetTextures();
+  DALI_TEST_CHECK(textures && textures.GetTexture(0u));
+  DALI_TEST_CHECK(textures.GetTexture(0u).IsAlphaPreMultiplied());
+  DALI_TEST_EQUALS(renderer.GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), true, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliImageViewAnimatedReloadKeepsPreMultiplyRequest(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("An animated image is loaded, and reloaded, the way the application asked for");
+
+  for(const bool requested : {true, false})
+  {
+    ImageView imageView = ImageView::New();
+    imageView.SetProperty(ImageView::Property::IMAGE,
+                          Property::Map()
+                            .Add(ImageVisual::Property::URL, TEST_GIF_FILE_NAME)
+                            .Add(Toolkit::Visual::Property::PREMULTIPLIED_ALPHA, requested));
+    imageView.SetProperty(Actor::Property::SIZE, Vector2(200.f, 200.f));
+    application.GetScene().Add(imageView);
+    application.SendNotification();
+    application.Render(16);
+
+    // The first pass is the load, the second one the reload.
+    for(const bool reload : {false, true})
+    {
+      if(reload)
+      {
+        Property::Map attributes;
+        DevelControl::DoAction(imageView, ImageView::Property::IMAGE, DevelImageVisual::Action::RELOAD, attributes);
+      }
+      for(int i = 0; i < 8 && imageView.GetVisualResourceStatus(ImageView::Property::IMAGE) != Visual::ResourceStatus::READY; ++i)
+      {
+        Test::WaitForEventThreadTrigger(1, 1);
+        application.SendNotification();
+        application.Render(16);
+      }
+      tet_printf("requested:%d reload:%d\n", requested, reload);
+      DALI_TEST_EQUALS(imageView.GetVisualResourceStatus(ImageView::Property::IMAGE), Visual::ResourceStatus::READY, TEST_LOCATION);
+      DALI_TEST_EQUALS(imageView.GetRendererCount(), 1u, TEST_LOCATION);
+
+      Renderer   renderer = imageView.GetRendererAt(0u);
+      TextureSet textures = renderer.GetTextures();
+      DALI_TEST_CHECK(textures && textures.GetTexture(0u));
+      DALI_TEST_EQUALS(textures.GetTexture(0u).IsAlphaPreMultiplied(), requested, TEST_LOCATION);
+      DALI_TEST_EQUALS(renderer.GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), requested, TEST_LOCATION);
+    }
+
+    imageView.Unparent();
+    application.SendNotification();
+    application.Render(16);
+  }
+
+  END_TEST;
+}
+
+int UtcDaliImageViewNPatchBrokenImageBlendFollowsTexture(void)
+{
+  ToolkitTestApplication application;
+  tet_infoline("A failed n-patch shows the broken image, and blends it the way its texture holds the pixels");
+
+  // A plain broken image is uploaded as it is loaded, so it is not pre-multiplied.
+  Toolkit::StyleManager styleManager = Toolkit::StyleManager::Get();
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::SMALL, TEST_BROKEN_IMAGE_DEFAULT);
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::NORMAL, TEST_BROKEN_IMAGE_DEFAULT);
+  DevelStyleManager::SetBrokenImageUrl(styleManager, DevelStyleManager::BrokenImageType::LARGE, TEST_BROKEN_IMAGE_DEFAULT);
+
+  ImageView imageView = ImageView::New(TEST_INVALID_NPATCH_FILE_NAME_01);
+  imageView.SetProperty(Actor::Property::SIZE, Vector2(200.f, 200.f));
+  application.GetScene().Add(imageView);
+  application.SendNotification();
+  application.Render(16);
+
+  // loading started, this waits for the loader thread
+  DALI_TEST_EQUALS(Test::WaitForEventThreadTrigger(1), true, TEST_LOCATION);
+  application.SendNotification();
+  application.Render(16);
+
+  DALI_TEST_EQUALS(imageView.GetRendererCount(), 1u, TEST_LOCATION);
+  Renderer   renderer = imageView.GetRendererAt(0u);
+  TextureSet textures = renderer.GetTextures();
+  DALI_TEST_CHECK(textures && textures.GetTexture(0u));
+  DALI_TEST_CHECK(!textures.GetTexture(0u).IsAlphaPreMultiplied());
+  DALI_TEST_EQUALS(renderer.GetProperty<bool>(Renderer::Property::BLEND_PRE_MULTIPLIED_ALPHA), false, TEST_LOCATION);
 
   END_TEST;
 }

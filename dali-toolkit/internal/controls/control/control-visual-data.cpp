@@ -235,7 +235,7 @@ void SetVisualOnScene(Visual::Base& visualImpl, Toolkit::ControlImpl& controlImp
   DevelControl::OffScreenRenderingType offscreenRenderingType = DevelControl::OffScreenRenderingType(handle.GetProperty<int32_t>(DevelControl::Property::OFFSCREEN_RENDERING));
   if(offscreenRenderingType != DevelControl::OffScreenRenderingType::NONE)
   {
-    if(!visualImpl.IsOffscreenRenderingCaptureEnabled())
+    if(visualImpl.IsOnScene() && !visualImpl.IsOffscreenRenderingCaptureEnabled())
     {
       Renderer renderer = visualImpl.GetRenderer();
       self.RemoveRenderer(renderer);
@@ -302,14 +302,41 @@ Control::VisualData::~VisualData()
 
 void Control::VisualData::ConnectScene(Actor parent)
 {
-  for(RegisteredVisualContainer::Iterator iter = mVisuals.Begin(); iter != mVisuals.End(); iter++)
+  // Setting a visual on scene can synchronously complete an image and remove
+  // its placeholder. Keep handles rather than iterators across those callbacks.
+  struct SceneVisual
   {
-    // Check whether the visual is empty and enabled
+    Property::Index       index;
+    Toolkit::Visual::Base visual;
+  };
+  std::vector<SceneVisual> visuals;
+  visuals.reserve(mVisuals.Count());
+  for(auto iter = mVisuals.Begin(); iter != mVisuals.End(); ++iter)
+  {
     if((*iter)->visual && (*iter)->enabled)
     {
-      DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::OnSceneConnection Setting visual(%d) on scene\n", (*iter)->index);
-      SetVisualOnScene(Toolkit::GetImplementation((*iter)->visual), mOuter.mControlImpl);
+      visuals.push_back({(*iter)->index, (*iter)->visual});
     }
+  }
+  for(auto& visual : visuals)
+  {
+    // A ready callback can detach the owner without unregistering its visuals.
+    if(!parent.GetProperty<bool>(Actor::Property::CONNECTED_TO_SCENE))
+    {
+      break;
+    }
+    RegisteredVisualContainer::Iterator iter;
+    if(FindVisual(visual.index, mVisuals, iter) && (*iter)->visual == visual.visual && (*iter)->enabled)
+    {
+      DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::OnSceneConnection Setting visual(%d) on scene\n", (*iter)->index);
+      SetVisualOnScene(Toolkit::GetImplementation(visual.visual), mOuter.mControlImpl);
+    }
+  }
+  if(!parent.GetProperty<bool>(Actor::Property::CONNECTED_TO_SCENE))
+  {
+    // Core skips disconnection notification when removal interrupts the first
+    // connection callback, so clean up visuals that were already attached here.
+    ClearScene(parent);
   }
 }
 

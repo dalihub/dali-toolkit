@@ -582,6 +582,16 @@ protected:
    */
   bool IsBorderlineRequired() const;
 
+  /**
+   * @brief Records whether the texture in use holds pre-multiplied colors, and blends the renderer accordingly.
+   *
+   * EnablePreMultipliedAlpha() is what the application asks for. This is the state a visual ends up with,
+   * which can differ from the request, for example while a broken image is shown.
+   *
+   * @param[in] preMultiplied Whether the texture in use holds pre-multiplied colors
+   */
+  void ApplyPreMultipliedAlpha(bool preMultiplied);
+
 private:
   /**
    * Register the mix color uniform on the Renderer and store the property index.

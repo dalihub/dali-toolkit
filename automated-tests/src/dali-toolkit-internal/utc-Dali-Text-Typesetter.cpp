@@ -120,6 +120,7 @@ int UtcDaliTextRenderingControllerRenderRGBA(void)
   DALI_TEST_EQUALS(120u, bitmap.GetWidth(), TEST_LOCATION);
   DALI_TEST_EQUALS(60u, bitmap.GetHeight(), TEST_LOCATION);
   DALI_TEST_EQUALS(Pixel::RGBA8888, bitmap.GetPixelFormat(), TEST_LOCATION);
+  DALI_TEST_CHECK(bitmap.IsAlphaPreMultiplied()); // Text and style colors are rasterized pre-multiplied.
 
   // Changes vertical alignment.
   controller->SetVerticalAlignment(Text::VerticalAlignment::CENTER);
@@ -188,6 +189,7 @@ int UtcDaliTextRenderingControllerRenderLuminance(void)
   DALI_TEST_EQUALS(120u, bitmap.GetWidth(), TEST_LOCATION);
   DALI_TEST_EQUALS(60u, bitmap.GetHeight(), TEST_LOCATION);
   DALI_TEST_EQUALS(Pixel::L8, bitmap.GetPixelFormat(), TEST_LOCATION);
+  DALI_TEST_CHECK(!bitmap.IsAlphaPreMultiplied()); // A single channel buffer holds no colors.
 
   // Changes vertical alignment.
   controller->SetVerticalAlignment(Text::VerticalAlignment::CENTER);

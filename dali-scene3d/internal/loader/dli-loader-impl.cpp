@@ -343,6 +343,9 @@ private:
      * @return The scene index for the node's @a dli index.
      */
     virtual Index Resolve(Index iDli) = 0;
+
+  protected:
+    ~IIndexMapper() = default; // deliberately non-virtual these are transient objects and we don't want to pay for the vtable.
   };
 
   /**
@@ -1187,6 +1190,8 @@ void DliLoaderImpl::Impl::ParseNodes(const TreeNode* const nodes, Index index, L
     {
       mIndices.reserve(numNodes);
     }
+
+    virtual ~IndexMapper() = default;
 
     virtual bool Map(Index iDli, Index iScene) override
     {

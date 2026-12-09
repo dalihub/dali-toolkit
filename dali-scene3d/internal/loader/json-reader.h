@@ -18,127 +18,74 @@
  */
 
 // EXTERNAL INCLUDES
+#include <dali-toolkit/devel-api/builder/json-parser.h>
 #include <dali/devel-api/common/vector-wrapper.h>
 #include <algorithm>
-#include <cstring>
-#include <locale>
-#include <map>
 #include <memory>
-#include <sstream>
+#include <stdexcept>
+#include <string>
 #include <string_view>
-
-// INTERNAL INCLUDES
-#include <dali-scene3d/third-party/json.h> // TODO : Since license issue, We shoud replace this thing as <dali-toolkit/devel-api/builder/json-parser.h>
-
 namespace json
 {
+using Node = Dali::Toolkit::TreeNode;
+
 /**
- * @brief Helper for freeing the memory allocated by json_parse()
+ * Owns the parsed tree and the strings referenced by loader string views.
+ * Keep this alive until the loader finishes using the parsed document.
  */
-struct json_value_deleter
+class Document
 {
-  void operator()(json_value_s* p) const
+public:
+  bool Parse(std::string_view source)
   {
-    free(p);
+    mParser = Dali::Toolkit::JsonParser::New();
+    return mParser.Parse(std::string(source));
   }
-};
-typedef std::unique_ptr<json_value_s, json_value_deleter> unique_ptr;
 
-/**
- * @brief Case sensitive comparison of json_string_s and c-string.
- * @return difference in first different character, or 0 if the strings are identical.
- */
-int StrCmp(const json_string_s& js, const char* s);
+  const Node* GetRoot() const
+  {
+    return mParser ? mParser.GetRoot() : nullptr;
+  }
 
-/**
- * @brief Case sensitive comparison of json_string_s and std::string.
- * @return difference in first different character, or 0 if the strings are identical.
- */
-int StrCmp(const json_string_s& js, const std::string& s);
+  std::string GetErrorDescription() const
+  {
+    return mParser ? mParser.GetErrorDescription() : std::string();
+  }
 
-/**
- * @brief Convenience function to compare json_string_s and other supported string type,
- *  in swapped order.
- */
-template<typename String>
-inline int StrCmp(String& s, const json_string_s& js)
-{
-  return -StrCmp(js, s);
-}
+  int GetErrorLineNumber() const
+  {
+    return mParser ? mParser.GetErrorLineNumber() : 0;
+  }
 
-/**
- * @brief Checks @a jv to be the given @a type, otherwise a std::runtime_error is thrown.
- */
-void Validate(const json_value_s& jv, json_type_e type);
+  int GetErrorColumn() const
+  {
+    return mParser ? mParser.GetErrorColumn() : 0;
+  }
 
-namespace detail
-{
-/**
- * @brief Compile-time type-enum mapping.
- */
-template<typename T>
-struct Type2Enum
-{
+private:
+  Dali::Toolkit::JsonParser mParser;
 };
 
-#define TYPE2ENUM(x)             \
-  template<>                     \
-  struct Type2Enum<json_##x##_s> \
-  {                              \
-    enum                         \
-    {                            \
-      VALUE = json_type_##x      \
-    };                           \
-  };
-
-TYPE2ENUM(object)
-TYPE2ENUM(array)
-TYPE2ENUM(string)
-TYPE2ENUM(number)
-#undef TYPE2ENUM
-} // namespace detail
-
-/**
- * @brief Casts the payload of a json_value_s to the given type.
- */
-template<typename Out>
-inline const Out& Cast(const json_value_s& j)
-{
-  Validate(j, static_cast<json_type_e>(detail::Type2Enum<typename std::decay<Out>::type>::VALUE));
-  return *static_cast<const Out*>(j.payload);
-}
-
-/**
- * @brief Casts the payload of a json_value_s to the given type.
- * @note std::runtime_error is thrown if the value is not the given type.
- */
-template<typename Out>
-inline Out& Cast(json_value_s& j)
-{
-  Validate(j, static_cast<json_type_e>(detail::Type2Enum<typename std::decay<Out>::type>::VALUE));
-  return *static_cast<Out*>(j.payload);
-}
+void        Validate(const Node& node, Node::NodeType type);
+const Node& Object(const Node& node);
+const Node& Array(const Node& node);
 
 /**
  * @brief Helper function to find a child element of @a obj mapped to @a key.
  * @return Pointer to the element, or nullptr if it could not be found.
  */
-json_value_s* FindObjectChild(const std::string& key, json_object_s& obj);
+const Node* FindObjectChild(const std::string& key, const Node& object);
 
 /**
  * @brief Helper functions for reading various value types.
  */
 struct Read
 {
-  static bool Boolean(const json_value_s& j)
+  static bool Boolean(const Node& j)
   {
-    if(j.type == json_type_true)
+    if(j.GetType() == Node::BOOLEAN)
     {
-      return true;
-    }
-    else if(j.type == json_type_false)
-    {
-      return false;
+      return j.GetBoolean();
     }
     else // try to interpret a numeric value.
     {
@@ -147,59 +94,51 @@ struct Read
   }
 
   template<typename T>
-  static T Number(const json_value_s& j)
+  static T Number(const Node& j)
   {
-    auto&             jn = Cast<const json_number_s>(j);
-    std::stringstream ss;
-    ss.imbue(std::locale::classic());
-    for(auto i0 = jn.number, i1 = i0 + jn.number_size; i0 != i1; ++i0)
+    if(j.GetType() == Node::INTEGER)
     {
-      ss.put(*i0);
+      return static_cast<T>(j.GetInteger());
     }
-
-    T result;
-    if(ss >> result)
+    if(j.GetType() == Node::FLOAT)
     {
-      return result;
+      return static_cast<T>(j.GetFloat());
     }
-    throw std::runtime_error("Failed to convert value to number");
+    throw std::runtime_error("Invalid JSON number");
   }
 
   template<typename E>
-  static E Enum(const json_value_s& j)
+  static E Enum(const Node& j)
   {
-    size_t number = Number<size_t>(j);
+    uint32_t number = Number<uint32_t>(j);
     return static_cast<E>(number);
   }
 
-  static std::string_view StringView(const json_string_s& js)
+  static std::string_view StringView(const char* string)
   {
-    return std::string_view(js.string, js.string_size);
+    return string;
   }
 
-  static std::string_view StringView(const json_value_s& j)
+  static std::string_view StringView(const Node& j)
   {
-    auto& js = Cast<json_string_s>(j);
-    return StringView(js);
+    Validate(j, Node::STRING);
+    return j.GetString();
   }
 
-  static std::string String(const json_value_s& j)
+  static std::string String(const Node& j)
   {
-    auto& js = Cast<const json_string_s>(j);
-    return std::string(js.string, js.string_size);
+    return std::string(StringView(j));
   }
 
-  template<typename T, T (*readElement)(const json_value_s&)>
-  static std::vector<T> Array(const json_value_s& j)
+  template<typename T, T (*readElement)(const Node&)>
+  static std::vector<T> Array(const Node& j)
   {
-    auto&          ja = Cast<const json_array_s>(j);
+    auto&          ja = json::Array(j);
     std::vector<T> result;
-    result.reserve(ja.length);
-    auto i = ja.start;
-    while(i)
+    result.reserve(ja.Size());
+    for(auto i = ja.CBegin(); i != ja.CEnd(); ++i)
     {
-      result.push_back(readElement(*i->value));
-      i = i->next;
+      result.push_back(readElement((*i).second));
     }
     return result;
   }
@@ -242,7 +181,7 @@ struct PropertyBase : PropertyCore
   {
   }
 
-  virtual void Read(const json_value_s& j, T& obj) = 0;
+  virtual void Read(const Node& j, T& obj) = 0;
 };
 
 /**
@@ -251,7 +190,7 @@ struct PropertyBase : PropertyCore
 template<class T, typename U>
 struct Property : PropertyBase<T>
 {
-  using ReadFn        = U (*)(const json_value_s&);
+  using ReadFn        = U (*)(const Node&);
   using MemberPtr     = U T::*;
   using SetterArgType = typename std::conditional<sizeof(U) <= sizeof(uintptr_t), U, const U&>::type;
   using Setter        = void (T::*)(SetterArgType);
@@ -274,7 +213,7 @@ struct Property : PropertyBase<T>
   {
   }
 
-  void Read(const json_value_s& j, T& obj) override
+  void Read(const Node& j, T& obj) override
   {
     mAccessor->Set(mRead(j), obj);
   }
@@ -388,21 +327,21 @@ public:
     return *this;
   }
 
-  void Read(const json_object_s& jo, T& obj) const
+  void Read(const Node& jo, T& obj) const
   {
-    auto i = jo.start;
-    while(i)
+    json::Object(jo);
+    for(auto i = jo.CBegin(); i != jo.CEnd(); ++i)
     {
-      auto iFind = std::lower_bound(mProperties.begin(), mProperties.end(), *i->name, FindPredicate);
+      auto child = *i;
+      auto iFind = std::lower_bound(mProperties.begin(), mProperties.end(), std::string_view(child.first), FindPredicate);
       if(iFind != mProperties.end())
       {
         auto prop = Cast(*iFind);
-        if(0 == StrCmp(*i->name, prop->GetKey()))
+        if(child.first == prop->GetKey())
         {
-          prop->Read(*i->value, obj);
+          prop->Read(child.second, obj);
         }
       }
-      i = i->next;
     }
   }
 
@@ -418,10 +357,10 @@ private:
     return prop0->GetKey().compare(prop->GetKey()) < 0;
   }
 
-  static bool FindPredicate(void* p, const json_string_s& key)
+  static bool FindPredicate(void* p, std::string_view key)
   {
     const auto prop = Cast(p);
-    return StrCmp(prop->GetKey(), key) < 0;
+    return std::string_view(prop->GetKey()) < key;
   }
 };
 
@@ -434,10 +373,10 @@ struct ObjectReader
 {
   static const Reader<T>* sReader;
 
-  static T Read(const json_value_s& j)
+  static T Read(const Node& j)
   {
     T     result;
-    auto& jo = Cast<json_object_s>(j);
+    auto& jo = json::Object(j);
     sReader->Read(jo, result);
     return result;
   }

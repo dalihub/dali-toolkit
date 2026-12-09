@@ -81,7 +81,7 @@ float TreeNode::GetFloat() const
   return mFloatValue;
 }
 
-int TreeNode::GetInteger() const
+int32_t TreeNode::GetInteger() const
 {
   return mIntValue;
 }

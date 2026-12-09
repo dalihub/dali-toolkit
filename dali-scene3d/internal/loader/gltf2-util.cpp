@@ -27,10 +27,14 @@
 #include <dali/integration-api/string-utils.h>
 #include <dali/public-api/common/dali-utility.h>
 #include <dali/public-api/common/unique-ptr.h>
+#include <dali/public-api/math/angle-axis.h>
+#include <cmath>
+#include <cstring>
 #include <limits> ///< for std::numeric_limits
 #include <locale>
 
 #include <optional>
+#include <type_traits>
 
 using namespace Dali::Scene3D::Loader;
 using Dali::Integration::ToDaliString;
@@ -66,7 +70,7 @@ static const Dali::Scripting::StringEnum EXTENSION_STRING_TABLE[] =
 };
 static const unsigned int EXTENSION_STRING_TABLE_COUNT = sizeof(EXTENSION_STRING_TABLE) / sizeof(EXTENSION_STRING_TABLE[0]);
 
-std::vector<gltf2::Animation> ReadAnimationArray(const json_value_s& j)
+std::vector<gltf2::Animation> ReadAnimationArray(const json::Node& j)
 {
   auto results = json::Read::Array<gltf2::Animation, json::ObjectReader<gltf2::Animation>::Read>(j);
 
@@ -81,12 +85,24 @@ std::vector<gltf2::Animation> ReadAnimationArray(const json_value_s& j)
   return results;
 }
 
-void ApplyAccessorMinMax(const gltf2::Accessor& accessor, float* values, size_t valueCount)
+void ApplyAccessorMinMax(const gltf2::Accessor& accessor, float* values, size_t valueCount, float normalizedScale = 1.0f)
 {
-  Dali::Vector<float> minVec, maxVec;
-  minVec.Insert(minVec.End(), const_cast<float*>(accessor.mMin.data()), const_cast<float*>(accessor.mMin.data() + accessor.mMin.size()));
-  maxVec.Insert(maxVec.End(), const_cast<float*>(accessor.mMax.data()), const_cast<float*>(accessor.mMax.data() + accessor.mMax.size()));
-  MeshDefinition::Blob::ApplyMinMax(minVec, maxVec, gltf2::AccessorType::ElementCount(accessor.mType), accessor.mCount, values, valueCount);
+  if(accessor.mMin.empty() && accessor.mMax.empty())
+  {
+    return;
+  }
+  // glTF specifies min/max in the stored component type, including for normalized accessors.
+  const auto copyBounds = [normalizedScale](const std::vector<float>& bounds)
+  {
+    Dali::Vector<float> result;
+    result.Reserve(bounds.size());
+    for(float bound : bounds)
+    {
+      result.PushBack(normalizedScale == 1.0f ? bound : Max(-1.0f, bound * normalizedScale));
+    }
+    return result;
+  };
+  MeshDefinition::Blob::ApplyMinMax(copyBounds(accessor.mMin), copyBounds(accessor.mMax), gltf2::AccessorType::ElementCount(accessor.mType), accessor.mCount, values, valueCount);
 }
 
 const json::Reader<gltf2::Buffer>& GetBufferReader()
@@ -262,54 +278,47 @@ const json::Reader<gltf2::Material>& GetMaterialReader()
   return MATERIAL_READER;
 }
 
-std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes(const json_value_s& j)
+std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes(const json::Node& j)
 {
-  auto&                                                             jsonObject = json::Cast<json_object_s>(j);
+  auto&                                                             jsonObject = json::Object(j);
   std::map<gltf2::Attribute::HashType, gltf2::Ref<gltf2::Accessor>> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto jsonString = *element->name;
+    auto jsonString = std::string_view((*element).first);
 
-    gltf2::Attribute::HashType hash = gltf2::Attribute::HashFromString(jsonString.string, jsonString.string_size);
+    gltf2::Attribute::HashType hash = gltf2::Attribute::HashFromString(jsonString.data(), jsonString.size());
 
     result[hash] =
-      gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>(*element->value);
-    element = element->next;
+      gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>((*element).second);
   }
   return result;
 }
 
-std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes2(const json_value_s& j)
+std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> ReadMeshPrimitiveAttributes2(const json::Node& j)
 {
-  auto&                                                         jsonObject = json::Cast<json_object_s>(j);
+  auto&                                                         jsonObject = json::Object(j);
   std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto jsonString = *element->name;
+    auto jsonString = std::string_view((*element).first);
 
-    result[gltf2::Attribute::TargetFromString(jsonString.string, jsonString.string_size)] = gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>(*element->value);
-
-    element = element->next;
+    result[gltf2::Attribute::TargetFromString(jsonString.data(), jsonString.size())] = gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>((*element).second);
   }
   return result;
 }
 
-std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> ReadMeshPrimitiveTargets(const json_value_s& j)
+std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> ReadMeshPrimitiveTargets(const json::Node& j)
 {
-  auto&                                                                      jsonObject = json::Cast<json_array_s>(j);
+  auto&                                                                      jsonObject = json::Array(j);
   std::vector<std::map<gltf2::Attribute::Type, gltf2::Ref<gltf2::Accessor>>> result;
 
-  result.reserve(jsonObject.length);
+  result.reserve(jsonObject.Size());
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    result.push_back(ReadMeshPrimitiveAttributes2(*element->value));
-    element = element->next;
+    result.push_back(ReadMeshPrimitiveAttributes2((*element).second));
   }
 
   return result;
@@ -321,13 +330,13 @@ const json::Reader<gltf2::Mesh::Primitive>& GetMeshPrimitiveReader()
                                                         .Register(*json::MakeProperty("attributes", ReadMeshPrimitiveAttributes, &gltf2::Mesh::Primitive::mAttributes))
                                                         .Register(*json::MakeProperty("indices", gltf2::RefReader<gltf2::Document>::Read<gltf2::Accessor, &gltf2::Document::mAccessors>, &gltf2::Mesh::Primitive::mIndices))
                                                         .Register(*json::MakeProperty("material", gltf2::RefReader<gltf2::Document>::Read<gltf2::Material, &gltf2::Document::mMaterials>, &gltf2::Mesh::Primitive::mMaterial))
-                                                        .Register(*json::MakeProperty("mode", [](const json_value_s& value)
-                                                        {
-                                                          const auto mode = json::Read::Number<uint32_t>(value);
-                                                          return mode < gltf2::Mesh::Primitive::INVALID
-                                                                   ? static_cast<gltf2::Mesh::Primitive::Mode>(mode)
-                                                                   : gltf2::Mesh::Primitive::INVALID;
-                                                        }, &gltf2::Mesh::Primitive::mMode))
+                                                        .Register(*json::MakeProperty("mode", [](const json::Node& value)
+  {
+    const auto mode = json::Read::Number<uint32_t>(value);
+    return mode < gltf2::Mesh::Primitive::INVALID
+             ? static_cast<gltf2::Mesh::Primitive::Mode>(mode)
+             : gltf2::Mesh::Primitive::INVALID;
+  }, &gltf2::Mesh::Primitive::mMode))
                                                         .Register(*json::MakeProperty("targets", ReadMeshPrimitiveTargets, &gltf2::Mesh::Primitive::mTargets)));
   return MESH_PRIMITIVE_READER;
 }
@@ -339,20 +348,17 @@ const json::Reader<gltf2::Mesh::Extras>& GetMeshExtrasReader()
   return MESH_EXTRAS_READER;
 }
 
-std::map<uint32_t, std::string_view> ReadMeshExtensionsTargetsName(const json_value_s& j)
+std::map<uint32_t, std::string_view> ReadMeshExtensionsTargetsName(const json::Node& j)
 {
-  const auto&                         jsonObject = json::Cast<json_object_s>(j);
+  const auto&                          jsonObject = json::Object(j);
   std::map<uint32_t, std::string_view> result;
 
-  auto element = jsonObject.start;
-  while(element)
+  for(auto element = jsonObject.CBegin(); element != jsonObject.CEnd(); ++element)
   {
-    auto     jsonString = *element->name;
-    uint32_t index      = json::Read::Number<uint32_t>(*element->value);
+    auto     jsonString = std::string_view((*element).first);
+    uint32_t index      = json::Read::Number<uint32_t>((*element).second);
 
-    result[index] = json::Read::StringView(jsonString);
-
-    element = element->next;
+    result[index] = jsonString;
   }
   return result;
 }
@@ -1340,14 +1346,45 @@ bool LoadDataFromAccessor(ConversionContext& context, uint32_t bufferIndex, void
   return true;
 }
 
+// The validated output contains packed 8- or 16-bit components. Expand backwards
+// so each float can occupy its final slot without overwriting unread components.
+float DecodeNormalizedAnimationOutput(const gltf2::Accessor& accessor, void* buffer, size_t componentCount)
+{
+  auto*       bytes          = static_cast<uint8_t*>(buffer);
+  const auto  componentBytes = accessor.GetBytesPerComponent();
+  const bool  isSigned       = !gltf2::Component::IsUnsigned(accessor.mComponentType);
+  const int   range          = 1 << (8u * componentBytes);
+  const int   maximum        = (isSigned ? range / 2 : range) - 1;
+  const float scale          = 1.0f / static_cast<float>(maximum);
+
+  while(componentCount > 0u)
+  {
+    const size_t index  = --componentCount;
+    const auto*  source = bytes + index * componentBytes;
+    int          value  = source[0];
+    if(componentBytes == 2u)
+    {
+      value |= static_cast<int>(source[1]) << 8;
+    }
+    if(isSigned && value > maximum)
+    {
+      value -= range;
+    }
+    const float decoded = Max(-1.0f, static_cast<float>(value) * scale);
+    std::memcpy(bytes + index * sizeof(float), &decoded, sizeof(decoded));
+  }
+  return scale;
+}
+
 template<typename T>
 std::optional<float> LoadDataFromAccessors(ConversionContext& context, const gltf2::Accessor& input, const gltf2::Accessor& output, Vector<float>& inputDataBuffer, Vector<T>& outputDataBuffer)
 {
   const auto inputElementSize  = input.GetElementSizeBytes();
   const auto outputElementSize = output.GetElementSizeBytes();
+  const auto outputComponents  = gltf2::AccessorType::ElementCount(output.mType);
   if(input.mCount == 0u || output.mCount < input.mCount ||
      inputElementSize == 0u || inputElementSize > sizeof(float) ||
-     outputElementSize == 0u || outputElementSize > sizeof(T) ||
+     outputElementSize == 0u || outputElementSize > sizeof(T) || outputComponents != sizeof(T) / sizeof(float) ||
      input.mCount > std::numeric_limits<size_t>::max() / sizeof(float) ||
      output.mCount > std::numeric_limits<size_t>::max() / sizeof(T))
   {
@@ -1365,7 +1402,6 @@ std::optional<float> LoadDataFromAccessors(ConversionContext& context, const glt
   inputDataBuffer.Resize(input.mCount);
   outputDataBuffer.Resize(output.mCount);
 
-  // Preserve the existing packed reads for quantized animation data.
   if(!LoadDataFromAccessor(context, input.mBufferView->mBuffer.GetIndex(), inputDataBuffer.Begin(),
                            static_cast<uint64_t>(input.mBufferView->mByteOffset) + input.mByteOffset,
                            inputBytes) ||
@@ -1376,14 +1412,54 @@ std::optional<float> LoadDataFromAccessors(ConversionContext& context, const glt
     return std::nullopt;
   }
   ApplyAccessorMinMax(input, inputDataBuffer.Begin(), inputDataBuffer.Count());
-  ApplyAccessorMinMax(output, reinterpret_cast<float*>(outputDataBuffer.Begin()), outputDataBuffer.Count() * (sizeof(T) / sizeof(float)));
+  const size_t componentCount = static_cast<size_t>(output.mCount) * outputComponents;
+  const float  scale          = output.mNormalized ? DecodeNormalizedAnimationOutput(output, outputDataBuffer.Begin(), componentCount) : 1.0f;
+  ApplyAccessorMinMax(output, reinterpret_cast<float*>(outputDataBuffer.Begin()), componentCount, scale);
 
   return inputDataBuffer[input.mCount - 1u];
 }
 
-bool IsFirstFrameValueEmpty(const uint32_t inputCount, const Vector<float>& inputBuffer)
+void AddAnimationKeyFrame(KeyFrames& keyFrames, const Vector<float>& times, uint32_t index, float duration, bool step, Property::Value value)
 {
-  return (inputCount > 0 && !Dali::EqualsZero(inputBuffer[0]));
+  float progress = times[index] / duration;
+  if(index == 0u && progress > 0.0f)
+  {
+    keyFrames.Add(0.0f, value);
+  }
+  if(step && index + 1u < times.Count())
+  {
+    // DALi samples progress as a float. Hold this value through the last
+    // representable progress before the next key, which owns the boundary.
+    const float holdUntil = std::nextafter(times[index + 1u] / duration, 0.0f);
+    if(holdUntil > progress)
+    {
+      keyFrames.Add(progress, value);
+      progress = holdUntil;
+    }
+  }
+  keyFrames.Add(progress, std::move(value));
+}
+
+template<typename T>
+Property::Value GetAnimationKeyValue(const T& sample, bool normalized)
+{
+  if constexpr(std::is_same_v<T, Quaternion>)
+  {
+    if(normalized)
+    {
+      const auto& q = sample.AsVector();
+      Vector3     axis(q);
+      const float axisLength = axis.Length();
+      if(axisLength == 0.0f)
+      {
+        return q.w == 0.0f ? Property::Value{} : Property::Value(Quaternion::IDENTITY);
+      }
+      // Quantization may round w to 1 while xyz still encodes a rotation.
+      // atan2 uses both parts and yields the angle of the unit quaternion.
+      return AngleAxis(Radian(2.0f * std::atan2(axisLength, q.w)), axis / axisLength);
+    }
+  }
+  return sample;
 }
 
 template<typename T>
@@ -1401,21 +1477,23 @@ std::optional<float> LoadKeyFrames(ConversionContext& context, const gltf2::Anim
     return std::nullopt;
   }
   const float duration = Max(*durationFromData, AnimationDefinition::MIN_DURATION_SECONDS);
-
-  if(IsFirstFrameValueEmpty(input.mCount, inputDataBuffer))
-  {
-    keyFrames.Add(0.0f, outputDataBuffer[0]);
-  }
+  const bool  step     = channel.mSampler->mInterpolation == gltf2::Animation::Sampler::Interpolation::STEP;
 
   for(uint32_t i = 0; i < input.mCount; ++i)
   {
-    keyFrames.Add(inputDataBuffer[i] / duration, outputDataBuffer[i]);
+    auto value = GetAnimationKeyValue(outputDataBuffer[i], output.mNormalized);
+    if(value.GetType() == Property::NONE)
+    {
+      DALI_LOG_ERROR("Invalid zero-length animation quaternion.\n");
+      return std::nullopt;
+    }
+    AddAnimationKeyFrame(keyFrames, inputDataBuffer, i, duration, step, std::move(value));
   }
 
   return duration;
 }
 
-std::optional<float> LoadBlendShapeKeyFrames(ConversionContext& context, const gltf2::Animation::Channel& channel, Index nodeIndex, uint32_t& propertyIndex, AnimationDefinition& animationDefinition)
+std::optional<float> LoadBlendShapeKeyFrames(ConversionContext& context, const gltf2::Animation::Channel& channel, Index nodeIndex, AnimationDefinition& animationDefinition)
 {
   const gltf2::Accessor& input  = *channel.mSampler->mInput;
   const gltf2::Accessor& output = *channel.mSampler->mOutput;
@@ -1429,6 +1507,7 @@ std::optional<float> LoadBlendShapeKeyFrames(ConversionContext& context, const g
     return std::nullopt;
   }
   const float duration = Max(*durationFromData, AnimationDefinition::MIN_DURATION_SECONDS);
+  const bool  step     = channel.mSampler->mInterpolation == gltf2::Animation::Sampler::Interpolation::STEP;
 
   char        weightNameBuffer[32];
   auto        prefixSize    = snprintf(weightNameBuffer, sizeof(weightNameBuffer), "%s[", BLEND_SHAPE_WEIGHTS_UNIFORM.data());
@@ -1444,39 +1523,84 @@ std::optional<float> LoadBlendShapeKeyFrames(ConversionContext& context, const g
 
     animatedProperty.mKeyFrames = KeyFrames::New();
 
-    if(IsFirstFrameValueEmpty(input.mCount, inputDataBuffer))
-    {
-      animatedProperty.mKeyFrames.Add(0.0f, outputDataBuffer[weightIndex]);
-    }
-
     for(uint32_t i = 0; i < input.mCount; ++i)
     {
-      animatedProperty.mKeyFrames.Add(inputDataBuffer[i] / duration, outputDataBuffer[i * endWeightIndex + weightIndex]);
+      AddAnimationKeyFrame(animatedProperty.mKeyFrames, inputDataBuffer, i, duration, step, outputDataBuffer[i * endWeightIndex + weightIndex]);
     }
 
     animatedProperty.mTimePeriod = {0.f, duration};
 
-    animationDefinition.SetProperty(propertyIndex++, std::move(animatedProperty));
+    animationDefinition.SetProperty(animationDefinition.GetPropertyCount(), std::move(animatedProperty));
   }
 
   return duration;
 }
 
 template<typename T>
-std::optional<float> LoadAnimation(AnimationDefinition& animationDefinition, Index nodeIndex, Index propertyIndex, const std::string& propertyName, const gltf2::Animation::Channel& channel, ConversionContext& context)
+std::optional<float> LoadAnimation(AnimationDefinition& animationDefinition, Index nodeIndex, const std::string& propertyName, const gltf2::Animation::Channel& channel, ConversionContext& context)
 {
   AnimatedProperty animatedProperty;
   animatedProperty.mNodeIndex    = nodeIndex;
   animatedProperty.mPropertyName = ToDaliString(propertyName);
 
   animatedProperty.mKeyFrames = KeyFrames::New();
-  auto duration = LoadKeyFrames<T>(context, channel, animatedProperty.mKeyFrames);
+  auto duration               = LoadKeyFrames<T>(context, channel, animatedProperty.mKeyFrames);
   if(duration)
   {
     animatedProperty.mTimePeriod = {0.f, *duration};
-    animationDefinition.SetProperty(propertyIndex, std::move(animatedProperty));
+    animationDefinition.SetProperty(animationDefinition.GetPropertyCount(), std::move(animatedProperty));
   }
   return duration;
+}
+
+bool IsAnimationChannelCompatible(const gltf2::Animation::Channel& channel)
+{
+  using Target        = gltf2::Animation::Channel::Target;
+  using Interpolation = gltf2::Animation::Sampler::Interpolation;
+  using Component     = gltf2::Component;
+  using AccessorType  = gltf2::AccessorType;
+
+  const auto& sampler = *channel.mSampler;
+  const auto& input   = *sampler.mInput;
+  const auto& output  = *sampler.mOutput;
+  if(!channel.mTarget.mNode.IsValid() || input.mType != AccessorType::SCALAR || input.mComponentType != Component::FLOAT ||
+     input.mNormalized || input.mCount == 0u ||
+     (sampler.mInterpolation != Interpolation::LINEAR && sampler.mInterpolation != Interpolation::STEP))
+  {
+    return false;
+  }
+
+  const bool isFloat             = output.mComponentType == Component::FLOAT && !output.mNormalized;
+  const bool isNormalizedInteger = output.mNormalized &&
+                                   (output.mComponentType == Component::BYTE || output.mComponentType == Component::UNSIGNED_BYTE ||
+                                    output.mComponentType == Component::SHORT || output.mComponentType == Component::UNSIGNED_SHORT);
+  switch(channel.mTarget.mPath)
+  {
+    case Target::TRANSLATION:
+    case Target::SCALE:
+      return output.mType == AccessorType::VEC3 && isFloat && output.mCount == input.mCount;
+    case Target::ROTATION:
+      return output.mType == AccessorType::VEC4 && (isFloat || isNormalizedInteger) && output.mCount == input.mCount;
+    case Target::WEIGHTS:
+    {
+      const auto& mesh = channel.mTarget.mNode->mMesh;
+      if(output.mType != AccessorType::SCALAR || !(isFloat || isNormalizedInteger) || !mesh.IsValid() ||
+         output.mCount == 0u || output.mCount % input.mCount != 0u)
+      {
+        return false;
+      }
+      for(const auto& primitive : mesh->mPrimitives)
+      {
+        if(!primitive.mTargets.empty())
+        {
+          return primitive.mTargets.size() == output.mCount / input.mCount;
+        }
+      }
+      return false;
+    }
+    default:
+      return false;
+  }
 }
 
 void ConvertAnimations(const gltf2::Document& document, ConversionContext& context)
@@ -1494,47 +1618,39 @@ void ConvertAnimations(const gltf2::Document& document, ConversionContext& conte
       animationDefinition.SetName(animation.mName.data());
     }
 
-    uint32_t numberOfProperties = 0u;
-    for(const auto& channel : animation.mChannels)
-    {
-      if(channel.mTarget.mPath == gltf2::Animation::Channel::Target::WEIGHTS)
-      {
-        numberOfProperties += channel.mSampler->mOutput->mCount / channel.mSampler->mInput->mCount;
-      }
-      else
-      {
-        numberOfProperties++;
-      }
-    }
-    animationDefinition.ReserveSize(numberOfProperties);
+    animationDefinition.ReserveSize(animation.mChannels.size());
 
-    Index propertyIndex     = 0u;
     float animationDuration = 0.0f;
     for(const auto& channel : animation.mChannels)
     {
-      Index nodeIndex = context.mNodeIndices.GetRuntimeId(channel.mTarget.mNode.GetIndex());
-      std::optional<float> duration = 0.f;
+      if(!IsAnimationChannelCompatible(channel))
+      {
+        DALI_LOG_ERROR("Incompatible animation sampler for target channel.\n");
+        continue;
+      }
+      Index                nodeIndex = context.mNodeIndices.GetRuntimeId(channel.mTarget.mNode.GetIndex());
+      std::optional<float> duration  = 0.f;
 
       switch(channel.mTarget.mPath)
       {
         case gltf2::Animation::Channel::Target::TRANSLATION:
         {
-          duration = LoadAnimation<Vector3>(animationDefinition, nodeIndex, propertyIndex, POSITION_PROPERTY.data(), channel, context);
+          duration = LoadAnimation<Vector3>(animationDefinition, nodeIndex, POSITION_PROPERTY.data(), channel, context);
           break;
         }
         case gltf2::Animation::Channel::Target::ROTATION:
         {
-          duration = LoadAnimation<Quaternion>(animationDefinition, nodeIndex, propertyIndex, ORIENTATION_PROPERTY.data(), channel, context);
+          duration = LoadAnimation<Quaternion>(animationDefinition, nodeIndex, ORIENTATION_PROPERTY.data(), channel, context);
           break;
         }
         case gltf2::Animation::Channel::Target::SCALE:
         {
-          duration = LoadAnimation<Vector3>(animationDefinition, nodeIndex, propertyIndex, SCALE_PROPERTY.data(), channel, context);
+          duration = LoadAnimation<Vector3>(animationDefinition, nodeIndex, SCALE_PROPERTY.data(), channel, context);
           break;
         }
         case gltf2::Animation::Channel::Target::WEIGHTS:
         {
-          duration = LoadBlendShapeKeyFrames(context, channel, nodeIndex, propertyIndex, animationDefinition);
+          duration = LoadBlendShapeKeyFrames(context, channel, nodeIndex, animationDefinition);
 
           break;
         }
@@ -1548,7 +1664,6 @@ void ConvertAnimations(const gltf2::Document& document, ConversionContext& conte
       if(duration)
       {
         animationDuration = Max(animationDuration, *duration);
-        ++propertyIndex;
       }
     }
     animationDefinition.SetDuration(animationDuration);
@@ -1704,12 +1819,12 @@ const std::string_view GetRendererModelIdentification()
   return MRENDERER_MODEL_IDENTIFICATION;
 }
 
-void ReadDocument(const json_object_s& jsonObject, gltf2::Document& document)
+void ReadDocument(const json::Node& jsonObject, gltf2::Document& document)
 {
   GetDocumentReader().Read(jsonObject, document);
 }
 
-void ReadDocumentFromParsedData(const json_object_s& jsonObject, gltf2::Document& document)
+void ReadDocumentFromParsedData(const json::Node& jsonObject, gltf2::Document& document)
 {
   static Dali::Mutex readMutex;
   Mutex::ScopedLock  lock(readMutex);
@@ -1717,26 +1832,27 @@ void ReadDocumentFromParsedData(const json_object_s& jsonObject, gltf2::Document
   Gltf2Util::ReadDocument(jsonObject, document);
 }
 
-bool GenerateDocument(json::unique_ptr& root, gt::Document& document, bool& isMRendererModel)
+bool GenerateDocument(const json::Document& root, gt::Document& document, bool& isMRendererModel)
 {
-  if(!root || root->type != json_type_object)
+  const auto* rootNode = root.GetRoot();
+  if(!rootNode || rootNode->GetType() != json::Node::OBJECT)
   {
     return false;
   }
-  auto& rootObject = js::Cast<json_object_s>(*root);
+  auto& rootObject = js::Object(*rootNode);
   auto  jsonAsset  = js::FindObjectChild("asset", rootObject);
-  if(!jsonAsset || jsonAsset->type != json_type_object)
+  if(!jsonAsset || jsonAsset->GetType() != json::Node::OBJECT)
   {
     return false;
   }
 
-  auto jsAssetVersion = js::FindObjectChild("version", js::Cast<json_object_s>(*jsonAsset));
+  auto jsAssetVersion = js::FindObjectChild("version", js::Object(*jsonAsset));
   if(jsAssetVersion)
   {
     document.mAsset.mVersion = js::Read::StringView(*jsAssetVersion);
   }
 
-  auto jsAssetGenerator = js::FindObjectChild("generator", js::Cast<json_object_s>(*jsonAsset));
+  auto jsAssetGenerator = js::FindObjectChild("generator", js::Object(*jsonAsset));
   if(jsAssetGenerator)
   {
     document.mAsset.mGenerator = js::Read::StringView(*jsAssetGenerator);

@@ -188,7 +188,11 @@ public:
   {
   }
 
-  void Start(NodeDefinition& n)
+  virtual ~ActorCreatorVisitor()
+  {
+  }
+
+  void Start(NodeDefinition& n) override
   {
     mCreationContext.mXforms.modelStack.Push(n.GetLocalSpace());
 
@@ -204,7 +208,7 @@ public:
     mActorStack.push_back(a);
   }
 
-  void Finish(NodeDefinition& n)
+  void Finish(NodeDefinition& n) override
   {
     mActorStack.pop_back();
     mCreationContext.mXforms.modelStack.Pop();
@@ -398,11 +402,13 @@ void SceneDefinition::CountResourceRefs(Index iNode, const Customization::Choice
     }
   };
 
-  struct : NodeDefinition::IConstVisitor
+  struct RefCounterVisitor : NodeDefinition::IConstVisitor
   {
+    virtual ~RefCounterVisitor() = default;
+
     RefCounter counter;
 
-    void Start(const NodeDefinition& n)
+    void Start(const NodeDefinition& n) override
     {
       for(auto& renderable : n.mRenderables)
       {
@@ -410,7 +416,7 @@ void SceneDefinition::CountResourceRefs(Index iNode, const Customization::Choice
       }
     }
 
-    void Finish(const NodeDefinition& n)
+    void Finish(const NodeDefinition& n) override
     {
     }
 
@@ -433,13 +439,15 @@ void SceneDefinition::GetCustomizationOptions(const Customization::Choices& choi
                                               Customization::Map&           outCustomizationOptions,
                                               Customization::Choices*       outMissingChoices) const
 {
-  struct : NodeDefinition::IConstVisitor
+  struct CustomizationRegistrationVisitor : NodeDefinition::IConstVisitor
   {
+    virtual ~CustomizationRegistrationVisitor() = default;
+
     const Customization::Choices* choices;        // choices that we know about.
     Customization::Map*           options;        // tags are registered here. NO OWNERSHIP.
     Customization::Choices*       missingChoices; // tags will be registered with the default 0. NO OWNERSHIP.
 
-    void Start(const NodeDefinition& n)
+    void Start(const NodeDefinition& n) override
     {
       if(n.mCustomization)
       {
@@ -460,7 +468,7 @@ void SceneDefinition::GetCustomizationOptions(const Customization::Choices& choi
       }
     }
 
-    void Finish(const NodeDefinition& n)
+    void Finish(const NodeDefinition& n) override
     {
     }
 

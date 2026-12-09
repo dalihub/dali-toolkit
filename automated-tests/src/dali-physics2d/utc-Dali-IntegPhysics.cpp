@@ -98,6 +98,31 @@ int UtcDaliPhysics2DIntegrationGetPhysicsWorld(void)
   END_TEST;
 }
 
+int UtcDaliPhysics2DIntegrationPhysicsWorldDestroysConstraints(void)
+{
+  ToolkitTestApplication application;
+
+  {
+    Matrix         transform(true);
+    Uint16Pair     size(640, 480);
+    PhysicsAdaptor adaptor = PhysicsAdaptor::New(transform, size);
+
+    {
+      auto          accessor   = adaptor.GetPhysicsAccessor();
+      cpSpace*      space      = accessor->GetNative().Get<cpSpace*>();
+      cpBody*       body       = cpSpaceAddBody(space, cpBodyNew(1.0f, cpMomentForCircle(1.0f, 0.0f, 10.0f, cpvzero)));
+      cpConstraint* constraint = cpSpaceAddConstraint(space, cpPivotJointNew(cpSpaceGetStaticBody(space), body, cpvzero));
+
+      DALI_TEST_CHECK(cpSpaceContainsConstraint(space, constraint));
+    }
+
+    // Leave the constraint and its body in the space for world destruction.
+  }
+
+  tet_result(TET_PASS);
+  END_TEST;
+}
+
 int UtcDaliPhysics2DIntegrationPhysicsWorldLockUnlock(void)
 {
   ToolkitTestApplication application;

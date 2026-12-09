@@ -1219,7 +1219,8 @@ int UtcDaliModelAnimation02(void)
 
   Animation animation2 = model.GetAnimation("CubicSpline Scale");
   DALI_TEST_CHECK(animation2);
-  DALI_TEST_EQUALS(1.66667f, animation2.GetDuration(), 0.001f, TEST_LOCATION);
+  // This clip contains only a cubic channel, so it has no playable keys.
+  DALI_TEST_EQUALS(0.0f, animation2.GetDuration(), TEST_LOCATION);
 
   DALI_TEST_NOT_EQUALS(animation1, animation2, 0.0f, TEST_LOCATION);
 

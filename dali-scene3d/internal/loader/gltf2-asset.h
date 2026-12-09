@@ -30,9 +30,9 @@
 #include <memory>
 
 // INTERNAL INCLUDES
-#include <dali-scene3d/internal/loader/json-reader.h>
 #include <dali-scene3d/integration-api/loader/index.h>
 #include <dali-scene3d/integration-api/loader/utils.h>
+#include <dali-scene3d/internal/loader/json-reader.h>
 
 #define ENUM_STRING_MAPPING(t, x) \
   {                               \
@@ -608,7 +608,7 @@ struct Animation : Named
 
     Ref<Accessor>       mInput;
     Ref<Accessor>       mOutput;
-    Interpolation::Type mInterpolation;
+    Interpolation::Type mInterpolation = Interpolation::LINEAR;
 
     //TODO: extras
     //TODO: extensions
@@ -705,7 +705,7 @@ struct RefReader
   static T* sObject;
 
   template<typename U, std::vector<U> T::* V>
-  static Ref<U> Read(const json_value_s& j)
+  static Ref<U> Read(const json::Node& j)
   {
     uint32_t index = json::Read::Number<uint32_t>(j);
     return Ref<U>(sObject->*V, index);
@@ -730,7 +730,7 @@ void SetRefReaderObject(T& object)
  *  (string data) and a size_t (string length) and returning T::Type.
  */
 template<typename T> // T must have a nested enum called Type and a static Type FromString(const char*) method.
-typename T::Type ReadStringEnum(const json_value_s& j)
+typename T::Type ReadStringEnum(const json::Node& j)
 {
   auto str = json::Read::StringView(j);
 
@@ -743,7 +743,7 @@ typename T::Type ReadStringEnum(const json_value_s& j)
  *  float components.
  */
 template<typename T>
-inline T ReadDaliVector(const json_value_s& j)
+inline T ReadDaliVector(const json::Node& j)
 {
   std::vector<float> floats = json::Read::Array<float, json::Read::Number<float>>(j);
   T                  result;
@@ -755,7 +755,7 @@ inline T ReadDaliVector(const json_value_s& j)
  * @brief Convenience method to attemt to read a Quaternion, which implicitly converts
  *  to Vector4 but fails to provide an AsFloat() method.
  */
-Dali::Quaternion ReadQuaternion(const json_value_s& j);
+Dali::Quaternion ReadQuaternion(const json::Node& j);
 
 } // namespace gltf2
 

@@ -185,6 +185,14 @@ private:
    */
   void EmitResourceReady(Toolkit::Visual::ResourceStatus resourceStatus);
 
+  /**
+   * @brief Blends the renderer the way the broken image it now shows holds its pixels.
+   *
+   * This visual rasterizes pre-multiplied colors itself. The broken image is loaded another way,
+   * and is pre-multiplied only when its own loading made it so.
+   */
+  void ApplyBrokenImageBlending();
+
   // Undefined
   SvgVisual(const SvgVisual& svgRenderer);
 

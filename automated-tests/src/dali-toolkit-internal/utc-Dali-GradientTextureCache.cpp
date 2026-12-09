@@ -88,6 +88,7 @@ int UtcDaliGradientTextureCacheReferences(void)
   DALI_TEST_EQUALS(id, cache.Acquire(*second), TEST_LOCATION);
   Texture original = cache.GetTexture(id);
   DALI_TEST_CHECK(original);
+  DALI_TEST_CHECK(original.IsAlphaPreMultiplied()); // The lookup colors are pre-multiplied.
   DALI_TEST_EQUALS(original.GetWidth(), 512u, TEST_LOCATION);
   DALI_TEST_EQUALS(original.GetHeight(), 1u, TEST_LOCATION);
   cache.RequestRelease(id);

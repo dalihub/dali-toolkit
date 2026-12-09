@@ -79,6 +79,8 @@ struct Base::Impl
     IS_ON_SCENE                     = 1,
     IS_PREMULTIPLIED_ALPHA          = 1 << 2,
     IS_SYNCHRONOUS_RESOURCE_LOADING = 1 << 3,
+    IS_SETTING_ON_SCENE             = 1 << 4,
+    IS_OFF_SCENE_REQUESTED          = 1 << 5,
   };
 
   struct CustomShader
