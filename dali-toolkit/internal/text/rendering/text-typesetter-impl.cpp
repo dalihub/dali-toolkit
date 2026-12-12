@@ -23,6 +23,7 @@
 #include <dali/integration-api/debug.h>
 #include <dali/public-api/common/constants.h>
 #include <dali/public-api/common/dali-utility.h>
+#include <dali/public-api/common/type-traits.h>
 #include <dali/public-api/math/math-utils.h>
 #include <memory.h>
 #include <cmath>
@@ -185,7 +186,7 @@ void TypesetGlyph(GlyphData& __restrict__ data,
 
   if(Pixel::RGBA8888 == pixelFormat)
   {
-    uint32_t* __restrict__ bitmapBuffer = reinterpret_cast<uint32_t*>(data.bitmapBuffer.GetBuffer());
+    uint32_t* __restrict__ bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(data.bitmapBuffer.GetBuffer());
     // Skip basic line.
     bitmapBuffer += (lineIndexRangeMin + yOffset) * static_cast<int32_t>(data.width);
 
@@ -231,7 +232,7 @@ void TypesetGlyph(GlyphData& __restrict__ data,
           const int32_t xOffsetIndex = xOffset + index;
 
           // Retrieves the color from the color glyph.
-          uint32_t packedColorGlyph                    = *(reinterpret_cast<const uint32_t*>(glyphScanline + (index << 2)));
+          uint32_t packedColorGlyph                    = *(Dali::AssumeAlignedCast<const uint32_t*>(glyphScanline + (index << 2)));
           uint8_t* __restrict__ packedColorGlyphBuffer = reinterpret_cast<uint8_t*>(&packedColorGlyph);
 
           // Update the alpha channel.
@@ -407,7 +408,7 @@ void DrawBackgroundColor(
   // We can optimize by memset when backgroundColor.a is near zero
   uint8_t backgroundColorAlpha = static_cast<uint8_t>(backgroundColor.a * 255.f);
 
-  uint32_t* bitmapBuffer = reinterpret_cast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
+  uint32_t* bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
 
   // Skip yRangeMin line.
   bitmapBuffer += yRangeMin * glyphData.width;
@@ -479,7 +480,7 @@ void DrawUnderline(
   // We can optimize by memset when underlineColor.a is near zero
   uint8_t underlineColorAlpha = static_cast<uint8_t>(underlineColor.a * 255.f);
 
-  uint32_t* bitmapBuffer = reinterpret_cast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
+  uint32_t* bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
 
   // Skip yRangeMin line.
   bitmapBuffer += yRangeMin * glyphData.width;
@@ -500,7 +501,7 @@ void DrawUnderline(
       const uint32_t secondYRangeMax        = static_cast<uint32_t>(Max(0, Min(static_cast<int32_t>(bufferHeight), secondUnderlineYOffset + static_cast<int32_t>(maxUnderlineHeight))));
 
       // Rewind bitmapBuffer pointer, and skip secondYRangeMin line.
-      bitmapBuffer = reinterpret_cast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer()) + secondYRangeMin * glyphData.width;
+      bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer()) + secondYRangeMin * glyphData.width;
 
       for(uint32_t y = secondYRangeMin; y < secondYRangeMax; y++)
       {
@@ -565,7 +566,7 @@ void DrawUnderline(
       const uint32_t secondYRangeMax        = static_cast<uint32_t>(Max(0, Min(static_cast<int32_t>(bufferHeight), secondUnderlineYOffset + static_cast<int32_t>(maxUnderlineHeight))));
 
       // Rewind bitmapBuffer pointer, and skip secondYRangeMin line.
-      bitmapBuffer = reinterpret_cast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer()) + secondYRangeMin * glyphData.width;
+      bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer()) + secondYRangeMin * glyphData.width;
 
       for(uint32_t y = secondYRangeMin; y < secondYRangeMax; y++)
       {
@@ -609,7 +610,7 @@ void DrawStrikethrough(const uint32_t                      bufferWidth,
   // We can optimize by memset when strikethroughColor.a is near zero
   uint8_t strikethroughColorAlpha = static_cast<uint8_t>(strikethroughColor.a * 255.f);
 
-  uint32_t* bitmapBuffer = reinterpret_cast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
+  uint32_t* bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(glyphData.bitmapBuffer.GetBuffer());
 
   // Skip yRangeMin line.
   bitmapBuffer += yRangeMin * glyphData.width;
