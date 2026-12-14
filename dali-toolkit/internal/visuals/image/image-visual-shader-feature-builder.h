@@ -140,7 +140,8 @@ public:
 
   Dali::Texture GetTexture() const;
 
-  bool IsEnabledAlphaMaskingOnRendering() const;
+  bool IsAlphaMaskingOnRenderingEnabled() const;
+  bool IsBorderlineEnabled() const;
 
 private:
   DefaultTextureWrapMode::Type  mDefaultTextureWrapMode : 2;  ///< Whether apply to texture wraping in default, or not. default as DefaultTextureWrapMode::APPLY

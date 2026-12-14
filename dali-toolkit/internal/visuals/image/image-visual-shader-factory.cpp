@@ -21,6 +21,7 @@
 #include <dali/devel-api/rendering/texture-devel.h>
 
 // INTERNAL INCLUDES
+#include <dali-toolkit/devel-api/visuals/visual-properties-devel.h>
 #include <dali-toolkit/internal/graphics/builtin-shader-extern-gen.h>
 #include <dali-toolkit/internal/visuals/image/image-visual-shader-debug.h>
 #include <dali-toolkit/internal/visuals/visual-string-constants.h>
@@ -151,17 +152,23 @@ Shader ImageVisualShaderFactory::GetShader(VisualFactoryCache& factoryCache, con
   shader = factoryCache.GenerateAndSaveShader(shaderType, vertexShader, fragmentShader);
 
   shader.ReserveCustomProperties(CUSTOM_PROPERTY_COUNT +
-                                 ((featureBuilder.IsEnabledAlphaMaskingOnRendering() ? 1 : 0)));
+                                 ((featureBuilder.IsAlphaMaskingOnRenderingEnabled() ? 1 : 0)) +
+                                 ((featureBuilder.IsBorderlineEnabled() ? 1 : 0)));
 
-  shader.RegisterProperty(PIXEL_AREA_UNIFORM_NAME, FULL_TEXTURE_RECT);
+  shader.RegisterUniqueProperty(PIXEL_AREA_UNIFORM_NAME, FULL_TEXTURE_RECT);
 
   // Most of image visual shader user (like svg, animated vector image visual) use pre-multiplied alpha.
   // If the visual dont want to using pre-multiplied alpha, it should be set as 0.0f as renderer side.
-  shader.RegisterProperty(PREMULTIPLIED_ALPHA, ALPHA_VALUE_PREMULTIPLIED);
+  shader.RegisterUniqueProperty(PREMULTIPLIED_ALPHA, ALPHA_VALUE_PREMULTIPLIED);
 
-  if(featureBuilder.IsEnabledAlphaMaskingOnRendering())
+  if(featureBuilder.IsAlphaMaskingOnRenderingEnabled())
   {
     shader.RegisterProperty(ToDaliStringView(Y_FLIP_MASK_TEXTURE), NOT_FLIP_MASK_TEXTURE);
+  }
+
+  if(featureBuilder.IsBorderlineEnabled())
+  {
+    shader.RegisterUniqueProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR));
   }
 
   return shader;

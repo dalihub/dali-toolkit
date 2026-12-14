@@ -92,9 +92,11 @@ public:
   FeatureBuilder& EnableCutout(bool enableCutout);
 
   VisualFactoryCache::ShaderType GetShaderType() const;
-  void                           GetVertexShaderPrefixList(std::string& vertexShaderPrefixList) const;
-  void                           GetFragmentShaderPrefixList(std::string& fragmentShaderPrefixList) const;
 
+  void GetVertexShaderPrefixList(std::string& vertexShaderPrefixList) const;
+  void GetFragmentShaderPrefixList(std::string& fragmentShaderPrefixList) const;
+
+  bool IsBorderlineEnabled() const;
   bool IsCutoutEnabled() const;
 
 private:
