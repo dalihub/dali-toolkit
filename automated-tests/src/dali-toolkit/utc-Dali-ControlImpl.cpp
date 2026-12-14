@@ -912,6 +912,42 @@ int UtcDaliControlImplRegisterDisabledVisual(void)
   END_TEST;
 }
 
+int UtcDaliControlImplEnableVisualUnregisteredDuringResourceReady(void)
+{
+  ToolkitTestApplication application;
+
+  DummyControl              dummy       = DummyControl::New();
+  DummyControlImpl&         dummyImpl   = static_cast<DummyControlImpl&>(dummy.GetImplementation());
+  constexpr Property::Index visualIndex = 1;
+
+  Property::Map map;
+  map[Visual::Property::TYPE]           = Visual::COLOR;
+  map[ColorVisual::Property::MIX_COLOR] = Color::RED;
+
+  Toolkit::Visual::Base visual = Toolkit::VisualFactory::Get().CreateVisual(map);
+  dummyImpl.RegisterVisual(visualIndex, visual, false);
+  visual.Reset();
+
+  application.GetScene().Add(dummy);
+  application.SendNotification();
+  application.Render();
+
+  bool              callbackCalled = false;
+  ConnectionTracker tracker;
+  dummy.ResourceReadySignal().Connect(&tracker, [&](Control)
+  {
+    callbackCalled = true;
+    dummyImpl.UnregisterVisual(visualIndex);
+  });
+
+  dummyImpl.EnableVisual(visualIndex, true);
+
+  DALI_TEST_CHECK(callbackCalled);
+  DALI_TEST_CHECK(!dummyImpl.GetVisual(visualIndex));
+
+  END_TEST;
+}
+
 int UtcDaliControlImplDisableRegisteredVisual(void)
 {
   ToolkitTestApplication application;

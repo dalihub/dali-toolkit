@@ -714,16 +714,17 @@ void Control::VisualData::EnableVisual(Property::Index index, bool enable)
     (*iter)->enabled = enable;
     if(mOuter.mControlImpl.Self().GetProperty<bool>(Actor::Property::CONNECTED_TO_SCENE)) // If control not on Scene then Visual will be added when SceneConnection is called.
     {
+      Toolkit::Visual::Base visual = (*iter)->visual;
       if(enable)
       {
-        DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::EnableVisual Setting %s(%d) on stage \n", (*iter)->visual.GetName().c_str(), index);
-        SetVisualOnScene(Toolkit::GetImplementation((*iter)->visual), mOuter.mControlImpl);
+        DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::EnableVisual Setting %s(%d) on stage \n", visual.GetName().c_str(), index);
+        SetVisualOnScene(Toolkit::GetImplementation(visual), mOuter.mControlImpl);
       }
       else
       {
-        DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::EnableVisual Setting %s(%d) off stage \n", (*iter)->visual.GetName().c_str(), index);
+        DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::EnableVisual Setting %s(%d) off stage \n", visual.GetName().c_str(), index);
 
-        SetVisualOffScene(Toolkit::GetImplementation((*iter)->visual), mOuter.mControlImpl); // No need to call if control not staged.
+        SetVisualOffScene(Toolkit::GetImplementation(visual), mOuter.mControlImpl); // No need to call if control not staged.
       }
     }
   }
