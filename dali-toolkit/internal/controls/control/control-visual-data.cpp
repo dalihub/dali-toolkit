@@ -377,6 +377,9 @@ void Control::VisualData::ResourceReady(Visual::Base& object)
     return;
   }
 
+  const bool enabled                       = (*registeredIter)->enabled;
+  (*registeredIter)->resourceReadyNotified = object.IsResourceReady();
+
   RegisteredVisualContainer::Iterator visualToRemoveIter;
   // Find visual with the same index in the removal container
   // Set if off stage as it's replacement is now ready.
@@ -398,7 +401,7 @@ void Control::VisualData::ResourceReady(Visual::Base& object)
   RelayoutRequest(object);
 
   // Called by a Visual when it's resource is ready
-  if(((*registeredIter)->enabled))
+  if(enabled)
   {
     mOuter.ResourceReady();
   }
@@ -513,7 +516,8 @@ void Control::VisualData::RegisterVisual(Property::Index index, Toolkit::Visual:
   DALI_LOG_INFO(gLogFilter, Debug::Concise, "RegisterVisual:%d \n", index);
 
   bool  visualReplaced(false);
-  Actor self = mOuter.mControlImpl.Self();
+  Actor self             = mOuter.mControlImpl.Self();
+  auto  registeredVisual = visual; // Ready callbacks may reset the caller's handle.
 
   // Set the depth index, if not set by caller this will be either the current visual depth, max depth of all visuals
   // or zero.
@@ -636,19 +640,25 @@ void Control::VisualData::RegisterVisual(Property::Index index, Toolkit::Visual:
     RegisteredVisual* newRegisteredVisual = new RegisteredVisual(index, visual, (enabled == VisualState::ENABLED ? true : false), (visualReplaced && enabled));
     mVisuals.PushBack(newRegisteredVisual);
 
-    Visual::Base& visualImpl = Toolkit::GetImplementation(visual);
+    Visual::Base& visualImpl = Toolkit::GetImplementation(registeredVisual);
     // Put on stage if enabled and the control is already on the stage
     if((enabled == VisualState::ENABLED) && self.GetProperty<bool>(Actor::Property::CONNECTED_TO_SCENE))
     {
       SetVisualOnScene(visualImpl, mOuter.mControlImpl);
     }
-    else if(enabled && visualImpl.IsResourceReady()) // When not being staged, check if visual already 'ResourceReady' before it was Registered. ( Resource may have been loaded already )
+    // Cached or IMMEDIATE loads can be ready before observation starts, even
+    // on scene. Finish their registration unless a callback already did so.
+    if(enabled && visualImpl.IsResourceReady())
     {
-      ResourceReady(visualImpl);
+      RegisteredVisualContainer::Iterator iter;
+      if(FindVisual(index, mVisuals, iter) && (*iter)->visual == registeredVisual && !(*iter)->resourceReadyNotified)
+      {
+        ResourceReady(visualImpl);
+      }
     }
   }
 
-  DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::RegisterVisual() Registered %s(%d), enabled:%s\n", visual.GetName().c_str(), index, enabled ? "true" : "false");
+  DALI_LOG_INFO(gLogFilter, Debug::Verbose, "Control::RegisterVisual() Registered %s(%d), enabled:%s\n", registeredVisual.GetName().c_str(), index, enabled ? "true" : "false");
 }
 
 void Control::VisualData::UnregisterVisual(Property::Index index)

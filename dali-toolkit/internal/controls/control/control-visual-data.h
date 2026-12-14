@@ -52,6 +52,7 @@ struct RegisteredVisual
   bool pending : 1;
   bool overideReadyTransition : 1;
   bool overrideCornerProperties : 1;
+  bool resourceReadyNotified : 1;
 
   RegisteredVisual(Property::Index aIndex, Toolkit::Visual::Base& aVisual, bool aEnabled, bool aPendingReplacement)
   : index(aIndex),
@@ -59,7 +60,8 @@ struct RegisteredVisual
     enabled(aEnabled),
     pending(aPendingReplacement),
     overideReadyTransition(false),
-    overrideCornerProperties(false)
+    overrideCornerProperties(false),
+    resourceReadyNotified(false)
   {
   }
 };
