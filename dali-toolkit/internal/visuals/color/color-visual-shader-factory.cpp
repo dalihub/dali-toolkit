@@ -252,7 +252,7 @@ Shader ColorVisualShaderFactory::GetShader(VisualFactoryCache& factoryCache, con
 
     shader = factoryCache.GenerateAndSaveShader(shaderType, vertexShader, fragmentShader);
 
-    shader.ReserveCustomProperties((featureBuilder.IsCutoutEnabled() ? 3 : 0) +
+    shader.ReserveCustomProperties((featureBuilder.IsCutoutEnabled() ? CUSTOM_CUTOUT_CORNER_PROPERTY_COUNT : 0) +
                                    (featureBuilder.IsBorderlineEnabled() ? 1 : 0));
 
     if(featureBuilder.IsCutoutEnabled())
