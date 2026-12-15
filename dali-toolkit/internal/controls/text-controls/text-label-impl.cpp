@@ -27,6 +27,7 @@
 #include <dali/devel-api/object/type-registry-helper.h>
 #include <dali/integration-api/adaptor-framework/accessibility/accessibility-bridge.h>
 #include <dali/integration-api/adaptor-framework/adaptor.h>
+#include <dali/integration-api/adaptor-framework/locale-context.h>
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
 #include <dali/integration-api/texture-integ.h>
@@ -2274,7 +2275,7 @@ TextLabel::TextLabel(ControlBehaviour additionalBehaviour)
   mIsVisible(false),
   mIsVisibleInitialized(false)
 {
-  mLocale = TextAbstraction::GetLocaleFull();
+  mLocale = Integration::LocaleContext::GetLocaleName();
 }
 
 TextLabel::~TextLabel()

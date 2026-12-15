@@ -22,6 +22,7 @@
 #include <dali/devel-api/adaptor-framework/environment-variable.h>
 #include <dali/devel-api/common/singleton-service.h>
 #include <dali/integration-api/adaptor-framework/adaptor.h>
+#include <dali/integration-api/adaptor-framework/locale-context.h>
 #include <dali/integration-api/debug.h>
 #include <dali/public-api/math/math-utils.h>
 
@@ -68,7 +69,7 @@ AsyncTextManager::AsyncTextManager()
   numberOfLoader = Dali::Clamp(numberOfLoader, MINIMUM_NUMBER_OF_LOADER, MAXIMUM_NUMBER_OF_LOADER);
   DALI_LOG_RELEASE_INFO("Number of async text loaders:%d\n", numberOfLoader);
 
-  mLocale = TextAbstraction::GetLocaleFull();
+  mLocale = Integration::LocaleContext::GetLocaleName();
 
   if(DALI_LIKELY(Dali::Adaptor::IsAvailable()))
   {

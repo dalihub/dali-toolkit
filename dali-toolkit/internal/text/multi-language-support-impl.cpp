@@ -22,6 +22,7 @@
 #include <dali/devel-api/adaptor-framework/environment-variable.h>
 #include <dali/devel-api/common/singleton-service.h>
 #include <dali/integration-api/adaptor-framework/adaptor.h>
+#include <dali/integration-api/adaptor-framework/locale-context.h>
 #include <dali/integration-api/debug.h>
 #include <algorithm>
 #include <array>
@@ -516,7 +517,7 @@ MultilanguageSupport::MultilanguageSupport(bool connectLocaleChangedSignal)
   // Reserves space to cache the valid fonts and access them with the script as an index.
   mValidFontsPerScriptCache.Resize(TextAbstraction::GetNumberOfScripts(), NULL);
 
-  mLocale = TextAbstraction::GetLocaleFull();
+  mLocale = Integration::LocaleContext::GetLocaleName();
 
   // Check environment variable for DALI_TEXT_ENABLE_ICU.
   auto enableICUstring = Dali::EnvironmentVariable::GetEnvironmentVariable(DALI_TEXT_ENABLE_ICU);

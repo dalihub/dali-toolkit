@@ -8,6 +8,7 @@ SET(CAPI_LIB "dali-toolkit-internal")
 # List of test case sources (Only these get parsed for test cases)
 SET(TC_SOURCES
  utc-Dali-AddOns.cpp
+ utc-Dali-AtlasGlyphManager.cpp
  utc-Dali-BidirectionalSupport.cpp
  utc-Dali-BoundedParagraph-Functions.cpp
  utc-Dali-Builder-Replacement-internal.cpp
