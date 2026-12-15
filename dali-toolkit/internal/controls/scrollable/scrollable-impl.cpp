@@ -213,9 +213,8 @@ void Scrollable::SetProperty(BaseObject* object, Property::Index index, const Pr
       {
         int alphaFunction = value.Get<int>();
 
-        // EASE_OUT_BACK is the last built-in function.
         if(alphaFunction >= AlphaFunction::DEFAULT &&
-           alphaFunction <= AlphaFunction::EASE_OUT_BACK)
+           alphaFunction < AlphaFunction::COUNT)
         {
           scrollableImpl.mScrollToAlphaFunction = static_cast<AlphaFunction::BuiltinFunction>(alphaFunction);
         }
