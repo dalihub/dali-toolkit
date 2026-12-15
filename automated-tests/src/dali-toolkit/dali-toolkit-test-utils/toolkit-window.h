@@ -20,10 +20,12 @@
 
 // EXTERNAL INCLUDES
 #include <dali/integration-api/scene.h>
+#include <dali/public-api/adaptor-framework/window-definitions.h>
 #include <dali/public-api/common/dali-string.h>
 #include <dali/public-api/math/int-pair.h>
 #include <dali/public-api/math/rect.h>
 #include <dali/public-api/object/base-handle.h>
+#include <dali/public-api/signals/callback.h>
 #include <dali/public-api/signals/dali-signal.h>
 
 namespace DALI_NAMESPACE
@@ -59,6 +61,7 @@ public:
   using TouchEventSignalType        = Signal<void(Window, TouchEvent)>;
   using WheelEventSignalType        = Signal<void(Window, WheelEvent)>;
   using ResizedSignalType           = Signal<void(Window, WindowSize)>;
+  using MovedSignalType             = Signal<void(Window, WindowPosition)>;
   using VisibilityChangedSignalType = Signal<void(Window, bool)>;
 
   static Window New(PositionSize windowPosition, const Dali::String& name, bool isTransparent = false);
@@ -75,12 +78,15 @@ public:
 
   void         SetPositionSize(PositionSize positionSize);
   PositionSize GetPositionSize() const;
+  void         RequestMoveToServer();
 
   Dali::Integration::Scene                   GetScene();
   Dali::Integration::RenderSurfaceInterface& GetRenderSurface();
   void                                       Add(Dali::Actor actor);
   void                                       Remove(Dali::Actor actor);
   Dali::Layer                                GetRootLayer() const;
+  int32_t                                    GetNativeId() const;
+  Dali::Layer                                GetOverlayLayer();
   void                                       SetBackgroundColor(const Vector4& color);
   Vector4                                    GetBackgroundColor() const;
   void                                       Raise();
@@ -88,12 +94,29 @@ public:
   void                                       Show();
   void                                       Hide();
   bool                                       IsVisible() const;
+  bool                                       IsFocused() const;
   FocusChangedSignalType&                    FocusChangedSignal();
   ResizedSignalType&                         ResizedSignal();
+  MovedSignalType&                           MovedSignal();
+  MovedSignalType&                           MoveCompletedSignal();
+  ResizedSignalType&                         ResizeCompletedSignal();
   KeyEventSignalType&                        KeyEventSignal();
   TouchEventSignalType&                      TouchEventSignal();
   WheelEventSignalType&                      WheelEventSignal();
   VisibilityChangedSignalType&               VisibilityChangedSignal();
+
+  bool         IsMaximized() const;
+  void         Maximize(bool maximize);
+  bool         IsMinimized() const;
+  void         Minimize(bool minimize);
+  void         SetMinimumSize(WindowSize size);
+  void         SetMaximumSize(WindowSize size);
+  unsigned int AddAuxiliaryHint(const Dali::String& hint, const Dali::String& value);
+  bool         RemoveAuxiliaryHint(unsigned int id);
+  bool         SetAuxiliaryHintValue(unsigned int id, const Dali::String& value);
+  Dali::String GetAuxiliaryHintValue(unsigned int id) const;
+  unsigned int GetAuxiliaryHintId(const Dali::String& hint) const;
+  void         AddFramePresentedCallback(Callback<void(int32_t)> callback, int32_t frameId);
 
   Dali::RenderTaskList GetRenderTaskList();
   void                 KeepRendering(float durationSeconds);
@@ -111,7 +134,8 @@ typedef Signal<void()>                   EventProcessingFinishedSignalType;
 typedef Signal<bool(Window, KeyEvent)>   KeyEventGeneratedSignalType;
 typedef Signal<bool(Window, WheelEvent)> WheelEventGeneratedSignalType;
 
-int GetPhysicalOrientation(Window window);
+int  GetPhysicalOrientation(Window window);
+void RequestResizeToServer(Window window, WindowResizeDirection direction);
 
 EventProcessingFinishedSignalType& EventProcessingFinishedSignal(Window window);
 KeyEventGeneratedSignalType&       KeyEventGeneratedSignal(Dali::Window window);
@@ -119,5 +143,12 @@ WheelEventGeneratedSignalType&     WheelEventGeneratedSignal(Dali::Window window
 } // namespace DevelWindow
 
 } //namespace DALI_NAMESPACE
+
+namespace Test
+{
+void                     EmitFramePresented(Dali::Window window);
+Dali::Window::WindowSize GetWindowMinimumSize(Dali::Window window);
+Dali::Window::WindowSize GetWindowMaximumSize(Dali::Window window);
+} // namespace Test
 
 #endif // TOOLKIT_WINDOW_H

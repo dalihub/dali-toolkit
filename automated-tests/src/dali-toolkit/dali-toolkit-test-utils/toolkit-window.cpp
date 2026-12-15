@@ -47,6 +47,9 @@ Window::Window(const PositionSize& positionSize)
 : SceneHolder(positionSize),
   mFocusChangedSignal(),
   mResizedSignal(),
+  mMovedSignal(),
+  mMoveCompletedSignal(),
+  mResizeCompletedSignal(),
   mRotationAngle(90), // dummy angle for test coverage
   mVisible(true),
   mVisibilityChangedSignal(),
@@ -105,6 +108,58 @@ void Window::SetPositionSize(PositionSize positionSize)
 std::string Window::GetNativeResourceId() const
 {
   return "123";
+}
+
+bool Window::IsMaximized() const
+{
+  return mMaximized;
+}
+
+void Window::Maximize(bool maximize)
+{
+  mMaximized = maximize;
+  if(maximize)
+  {
+    mMinimized = false;
+  }
+}
+
+bool Window::IsMinimized() const
+{
+  return mMinimized;
+}
+
+void Window::Minimize(bool minimize)
+{
+  mMinimized = minimize;
+}
+
+void Window::SetMinimumSize(Dali::Window::WindowSize size)
+{
+  mMinimumSize = size;
+}
+
+void Window::SetMaximumSize(Dali::Window::WindowSize size)
+{
+  mMaximumSize = size;
+}
+
+void Window::AddFramePresentedCallback(Dali::CallbackBase* callback, int32_t frameId)
+{
+  mFramePresentedCallbacks.emplace_back(std::unique_ptr<Dali::CallbackBase>(callback), frameId);
+}
+
+void Window::EmitFramePresented()
+{
+  std::vector<std::pair<std::unique_ptr<Dali::CallbackBase>, int32_t>> callbacks;
+  callbacks.swap(mFramePresentedCallbacks);
+  for(auto& entry : callbacks)
+  {
+    if(entry.first)
+    {
+      Dali::CallbackBase::Execute(*entry.first, entry.second);
+    }
+  }
 }
 
 WindowType Window::GetType() const
@@ -194,6 +249,21 @@ Window::Window(Internal::Adaptor::Window* window)
 {
 }
 
+void Window::SetPositionSize(PositionSize positionSize)
+{
+  GetImplementation(*this).SetPositionSize(positionSize);
+}
+
+void Window::RequestMoveToServer()
+{
+  GetImplementation(*this);
+}
+
+PositionSize Window::GetPositionSize() const
+{
+  return GetImplementation(*this).GetPositionSize();
+}
+
 Dali::Integration::Scene Window::GetScene()
 {
   return GetImplementation(*this).GetScene();
@@ -219,6 +289,16 @@ Dali::Layer Window::GetRootLayer() const
   return GetImplementation(*this).GetRootLayer();
 }
 
+int32_t Window::GetNativeId() const
+{
+  return GetImplementation(*this).GetNativeId();
+}
+
+Dali::Layer Window::GetOverlayLayer()
+{
+  return GetImplementation(*this).GetScene().GetOverlayLayer();
+}
+
 void Window::SetBackgroundColor(const Vector4& color)
 {
   GetImplementation(*this).SetBackgroundColor(color);
@@ -231,12 +311,14 @@ Vector4 Window::GetBackgroundColor() const
 
 void Window::Raise()
 {
+  GetImplementation(*this).mFocused = true;
   GetImplementation(*this).mFocusChangedSignal.Emit(*this, true);
   GetImplementation(*this).FocusChanged(true);
 }
 
 void Window::Lower()
 {
+  GetImplementation(*this).mFocused = false;
   GetImplementation(*this).mFocusChangedSignal.Emit(*this, false);
   GetImplementation(*this).FocusChanged(false);
 }
@@ -260,6 +342,11 @@ bool Window::IsVisible() const
   return GetImplementation(*this).mVisible;
 }
 
+bool Window::IsFocused() const
+{
+  return GetImplementation(*this).mFocused;
+}
+
 FocusChangedSignalType& Window::FocusChangedSignal()
 {
   return GetImplementation(*this).mFocusChangedSignal;
@@ -268,6 +355,21 @@ FocusChangedSignalType& Window::FocusChangedSignal()
 ResizedSignalType& Window::ResizedSignal()
 {
   return GetImplementation(*this).mResizedSignal;
+}
+
+Window::MovedSignalType& Window::MovedSignal()
+{
+  return GetImplementation(*this).mMovedSignal;
+}
+
+Window::MovedSignalType& Window::MoveCompletedSignal()
+{
+  return GetImplementation(*this).mMoveCompletedSignal;
+}
+
+Window::ResizedSignalType& Window::ResizeCompletedSignal()
+{
+  return GetImplementation(*this).mResizeCompletedSignal;
 }
 
 Window::KeyEventSignalType& Window::KeyEventSignal()
@@ -289,6 +391,89 @@ Window::VisibilityChangedSignalType& Window::VisibilityChangedSignal()
   return GetImplementation(*this).mVisibilityChangedSignal;
 }
 
+bool Window::IsMaximized() const
+{
+  return GetImplementation(*this).IsMaximized();
+}
+
+void Window::Maximize(bool maximize)
+{
+  GetImplementation(*this).Maximize(maximize);
+}
+
+bool Window::IsMinimized() const
+{
+  return GetImplementation(*this).IsMinimized();
+}
+
+void Window::Minimize(bool minimize)
+{
+  GetImplementation(*this).Minimize(minimize);
+}
+
+void Window::SetMinimumSize(WindowSize size)
+{
+  GetImplementation(*this).SetMinimumSize(size);
+}
+
+void Window::SetMaximumSize(WindowSize size)
+{
+  GetImplementation(*this).SetMaximumSize(size);
+}
+
+unsigned int Window::AddAuxiliaryHint(const Dali::String& hint, const Dali::String& value)
+{
+  auto& implementation               = GetImplementation(*this);
+  implementation.mAuxiliaryHintId    = 1u;
+  implementation.mAuxiliaryHintName  = hint;
+  implementation.mAuxiliaryHintValue = value;
+  return implementation.mAuxiliaryHintId;
+}
+
+bool Window::RemoveAuxiliaryHint(unsigned int id)
+{
+  auto& implementation = GetImplementation(*this);
+  if(id != implementation.mAuxiliaryHintId || id == 0u)
+  {
+    return false;
+  }
+  implementation.mAuxiliaryHintId    = 0u;
+  implementation.mAuxiliaryHintName  = Dali::String();
+  implementation.mAuxiliaryHintValue = Dali::String();
+  return true;
+}
+
+bool Window::SetAuxiliaryHintValue(unsigned int id, const Dali::String& value)
+{
+  auto& implementation = GetImplementation(*this);
+  if(id != implementation.mAuxiliaryHintId || id == 0u)
+  {
+    return false;
+  }
+  implementation.mAuxiliaryHintValue = value;
+  return true;
+}
+
+Dali::String Window::GetAuxiliaryHintValue(unsigned int id) const
+{
+  const auto& implementation = GetImplementation(*this);
+  return id == implementation.mAuxiliaryHintId ? implementation.mAuxiliaryHintValue : Dali::String();
+}
+
+unsigned int Window::GetAuxiliaryHintId(const Dali::String& hint) const
+{
+  const auto& implementation = GetImplementation(*this);
+  return hint == implementation.mAuxiliaryHintName ? implementation.mAuxiliaryHintId : 0u;
+}
+
+void Window::AddFramePresentedCallback(Callback<void(int32_t)> callback, int32_t frameId)
+{
+  if(callback)
+  {
+    GetImplementation(*this).AddFramePresentedCallback(callback.Release(), frameId);
+  }
+}
+
 Dali::RenderTaskList Window::GetRenderTaskList()
 {
   return GetImplementation(*this).GetRenderTaskList();
@@ -304,6 +489,11 @@ namespace DevelWindow
 int GetPhysicalOrientation(Window window)
 {
   return GetImplementation(window).mRotationAngle;
+}
+
+void RequestResizeToServer(Window window, WindowResizeDirection)
+{
+  GetImplementation(window);
 }
 
 EventProcessingFinishedSignalType& EventProcessingFinishedSignal(Window window)
@@ -324,3 +514,21 @@ WheelEventGeneratedSignalType& WheelEventGeneratedSignal(Window window)
 } // namespace DevelWindow
 
 } //namespace DALI_NAMESPACE
+
+namespace Test
+{
+void EmitFramePresented(Dali::Window window)
+{
+  Dali::GetImplementation(window).EmitFramePresented();
+}
+
+Dali::Window::WindowSize GetWindowMinimumSize(Dali::Window window)
+{
+  return Dali::GetImplementation(window).mMinimumSize;
+}
+
+Dali::Window::WindowSize GetWindowMaximumSize(Dali::Window window)
+{
+  return Dali::GetImplementation(window).mMaximumSize;
+}
+} // namespace Test

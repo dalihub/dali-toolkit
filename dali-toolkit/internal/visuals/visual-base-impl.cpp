@@ -91,6 +91,7 @@ StringProperty PROPERTY_NAME_INDEX_TABLE[] =
     {BORDERLINE_WIDTH, Toolkit::DevelVisual::Property::BORDERLINE_WIDTH},
     {BORDERLINE_COLOR, Toolkit::DevelVisual::Property::BORDERLINE_COLOR},
     {BORDERLINE_OFFSET, Toolkit::DevelVisual::Property::BORDERLINE_OFFSET},
+    {BORDERLINE_TEXTURE_POLICY, Toolkit::DevelVisual::Property::BORDERLINE_TEXTURE_POLICY},
     {CORNER_RADIUS, Toolkit::DevelVisual::Property::CORNER_RADIUS},
     {CORNER_RADIUS_POLICY, Toolkit::DevelVisual::Property::CORNER_RADIUS_POLICY},
     {CORNER_SQUARENESS, Toolkit::DevelVisual::Property::CORNER_SQUARENESS},
@@ -329,6 +330,10 @@ void Visual::Base::SetProperties(const Property::Map& propertyMap)
             // Required to change shader mean, we didn't setup BORDERLINE_COLOR and BORDERLINE_OFFSET into mRenderer before. Set property now.
             mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_COLOR, mImpl->GetBorderlineColor());
             mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_OFFSET, mImpl->GetBorderlineOffset());
+            if(mImpl->mBorderlineUsesTexture)
+            {
+              mImpl->mRenderer.RegisterProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR));
+            }
 
             // Make Blend mode ON_WITHOUT_CULL for transparent mix color.
             mImpl->mRenderer.SetProperty(Renderer::Property::BLEND_MODE, BlendMode::ON_WITHOUT_CULL);
@@ -514,6 +519,34 @@ void Visual::Base::SetProperties(const Property::Map& propertyMap)
           }
         }
 
+        break;
+      }
+      case Toolkit::DevelVisual::Property::BORDERLINE_TEXTURE_POLICY:
+      {
+        int policy;
+        if(value.Get(policy))
+        {
+          switch(policy)
+          {
+            case Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR:
+            case Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR:
+            {
+              mImpl->mBorderlineUsesTexture = policy == Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR;
+              if(DALI_UNLIKELY(mImpl->mRenderer && mImpl->IsBorderlineSupported()))
+              {
+                // Unusual case. SetProperty called after OnInitialize().
+                // Assume that DoAction call UPDATE_PROPERTY.
+                mImpl->mRenderer.RegisterProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(policy));
+              }
+              break;
+            }
+            default:
+            {
+              DALI_LOG_ERROR("Unsupported BorderlineTexturePolicy: %d\n", policy);
+              break;
+            }
+          }
+        }
         break;
       }
     }
@@ -763,6 +796,7 @@ void Visual::Base::CreatePropertyMap(Property::Map& map) const
     map.Insert(Toolkit::DevelVisual::Property::BORDERLINE_WIDTH, mImpl->GetBorderlineWidth());
     map.Insert(Toolkit::DevelVisual::Property::BORDERLINE_COLOR, mImpl->GetBorderlineColor());
     map.Insert(Toolkit::DevelVisual::Property::BORDERLINE_OFFSET, mImpl->GetBorderlineOffset());
+    map.Insert(Toolkit::DevelVisual::Property::BORDERLINE_TEXTURE_POLICY, static_cast<int>(mImpl->mBorderlineUsesTexture));
   }
 
   if(mImpl->IsCornerRadiusSupported())
@@ -943,6 +977,10 @@ void Visual::Base::RegisterDecoration()
         mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_WIDTH, mImpl->GetBorderlineWidth());
         mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_COLOR, mImpl->GetBorderlineColor());
         mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_OFFSET, mImpl->GetBorderlineOffset());
+        if(mImpl->mBorderlineUsesTexture)
+        {
+          mImpl->mRenderer.RegisterProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR));
+        }
       }
     }
   }
@@ -1603,6 +1641,10 @@ Dali::Property Visual::Base::GetPropertyObject(Dali::Property::Key key, bool cha
             mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_WIDTH, mImpl->GetBorderlineWidth());
             mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_COLOR, mImpl->GetBorderlineColor());
             mImpl->mRenderer.SetProperty(DecoratedVisualRenderer::Property::BORDERLINE_OFFSET, mImpl->GetBorderlineOffset());
+            if(mImpl->mBorderlineUsesTexture)
+            {
+              mImpl->mRenderer.RegisterProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR));
+            }
 
             // Change shader
             UpdateShader();

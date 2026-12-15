@@ -21,14 +21,22 @@
 #include <dali/integration-api/debug.h>
 
 // Some TBB/USD headers produce compile warnings
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
+#endif
 #if defined(__GNUC__) && !defined(__clang__)
+#if __GNUC__ >= 8
 #pragma GCC diagnostic ignored "-Wclass-memaccess"
+#endif
+#if __GNUC__ >= 14
 #pragma GCC diagnostic ignored "-Wtemplate-id-cdtor"
 #pragma GCC diagnostic ignored "-Wcast-user-defined"
 #endif
+#endif
 #include <pxr/usd/usdShade/material.h>
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
+#endif
 
 #include <string>
 

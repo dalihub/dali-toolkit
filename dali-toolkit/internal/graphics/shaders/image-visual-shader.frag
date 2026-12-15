@@ -35,12 +35,7 @@ INPUT highp vec2 vMaskTexCoord;
 
 UNIFORM_BLOCK FragBlock
 {
-#ifdef IS_REQUIRED_ALPHA_MASKING
-  UNIFORM lowp float uYFlipMaskTexture;
-#endif
-
   UNIFORM lowp vec4  uColor;
-  UNIFORM lowp float premultipliedAlpha;
 
 #ifdef IS_REQUIRED_BORDERLINE
   UNIFORM lowp vec4   borderlineColor;
@@ -49,6 +44,16 @@ UNIFORM_BLOCK FragBlock
 
 #ifdef IS_REQUIRED_SQUIRCLE_CORNER
   UNIFORM highp vec4 cornerSquareness;
+#endif
+
+  UNIFORM lowp float premultipliedAlpha;
+
+#ifdef IS_REQUIRED_ALPHA_MASKING
+  UNIFORM lowp float uYFlipMaskTexture;
+#endif
+
+#ifdef IS_REQUIRED_BORDERLINE
+    UNIFORM lowp float borderlineTexturePolicy;
 #endif
 };
 
@@ -208,6 +213,17 @@ lowp vec4 convertBorderlineColor(lowp vec4 textureColor)
     borderlineOpacity *= min(1.0, borderlineWidth / gPotentialRange);
   }
 
+  // If borderlienTexturePolicy is 1, outside of borderline is transparent and inside of borderline
+  // multiplied by texture color. We should use it's own logic without below codes.
+  // textureColor already includes uActorColor through uColor.
+  if(borderlineTexturePolicy > 0.5)
+  {
+    lowp vec4 tintedColor = textureColor * vec4(borderlineColor.rgb * mix(1.0, borderlineColor.a, premultipliedAlpha), borderlineColor.a);
+    tintedColor.rgb *= mix(1.0, borderlineOpacity, premultipliedAlpha);
+    tintedColor.a *= borderlineOpacity;
+    return tintedColor;
+  }
+
   highp vec3  borderlineColorRGB   = borderlineColor.rgb * uActorColor.rgb;
   highp float borderlineColorAlpha = borderlineColor.a * uActorColor.a;
   borderlineColorRGB *= mix(1.0, borderlineColorAlpha, premultipliedAlpha);
@@ -247,7 +263,7 @@ lowp vec4 convertBorderlineColor(lowp vec4 textureColor)
     highp float finalAlpha = mix(textureColor.a, 1.0, borderlineColorAlpha);
     highp vec3  finalMultipliedRGB = borderlineColorRGB + (1.0 - borderlineColorAlpha) * textureColor.rgb;
     // TODO : Need to find some way without division
-    return vec4(finalMultipliedRGB * mix(1.0 / finalAlpha, 1.0, premultipliedAlpha), finalAlpha);
+    return vec4(finalMultipliedRGB * mix(1.0 / max(finalAlpha, 0.00001), 1.0, premultipliedAlpha), finalAlpha);
   }
   return mix(textureColor, vec4(borderlineColorRGB, borderlineColorAlpha), borderlineOpacity);
 }
@@ -445,7 +461,18 @@ void main()
   // skip most potential calculate for performance
   if(abs(vPosition.x) < vOptRectSize.x && abs(vPosition.y) < vOptRectSize.y)
   {
+#ifdef IS_REQUIRED_BORDERLINE
+    if(borderlineTexturePolicy > 0.5)
+    {
+      gl_FragColor = vec4(0.0);
+    }
+    else
+    {
+      gl_FragColor = textureColor;
+    }
+#else
     gl_FragColor = textureColor;
+#endif
   }
   else
 #endif

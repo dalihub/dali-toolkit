@@ -40,8 +40,13 @@ namespace Toolkit
 namespace Internal
 {
 AtlasGlyphManager::AtlasGlyphManager()
-: mSlotDelegate(this)
+: mFontClient(TextAbstraction::FontClient::Get()),
+  mSlotDelegate(this)
 {
+  if(mFontClient)
+  {
+    mFontClient.FontCacheClearedSignal().Connect(mSlotDelegate, &AtlasGlyphManager::InvalidateGlyphCache);
+  }
   mAtlasManager = Dali::Toolkit::AtlasManager::New();
   mSampler      = Sampler::New();
   mSampler.SetFilterMode(FilterMode::LINEAR, FilterMode::LINEAR);

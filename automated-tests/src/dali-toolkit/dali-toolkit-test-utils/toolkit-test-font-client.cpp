@@ -113,6 +113,7 @@ public:
   std::vector<TestFont>     fonts;
   FontPathList             directories;
   CustomFontAddedSignalType customFontAdded;
+  FontCacheClearedSignalType fontCacheCleared;
   std::vector<FontClient::EmbeddedItemDescription> embedded;
   GlyphInfo                ellipsis;
 };
@@ -183,7 +184,17 @@ FontClient FontClient::Get()
   return client;
 }
 
-void FontClient::ClearCache() {}
+void FontClient::ClearCache()
+{
+  auto& state = State(*this);
+  state.fonts.resize(1u);
+  state.embedded.clear();
+  state.fontCacheCleared.Emit();
+}
+FontCacheClearedSignalType& FontClient::FontCacheClearedSignal()
+{
+  return State(*this).fontCacheCleared;
+}
 void FontClient::ClearCacheOnLocaleChanged() {}
 void FontClient::SetDpi(unsigned int horizontal, unsigned int vertical)
 {
@@ -339,6 +350,12 @@ bool FontClient::GetGlyphMetrics(GlyphInfo* glyphs, uint32_t count, GlyphType, b
 }
 void FontClient::CreateBitmap(FontId id, GlyphIndex index, bool, bool, GlyphBufferData& data, int outline)
 {
+  // A font can provide valid metrics even when rasterization produces no pixels.
+  if(State(*this).Get(id).description.family == "Test Empty Bitmap")
+  {
+    return;
+  }
+
   GlyphInfo glyph;
   glyph.fontId = id;
   glyph.index  = index;

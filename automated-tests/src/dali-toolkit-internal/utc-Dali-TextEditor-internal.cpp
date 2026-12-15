@@ -1422,3 +1422,39 @@ int UtcDaliTextEditorMarkupSpanCharacterSpacing(void)
 
   END_TEST;
 }
+
+int UtcDaliTextEditorEmptyGlyphBitmap(void)
+{
+  ToolkitTestApplication application;
+  auto                   glyphManager      = AtlasGlyphManager::Get();
+  const auto             initialGlyphCount = glyphManager.GetMetrics().mGlyphCount;
+  TextEditor             editor            = TextEditor::New();
+  editor.SetProperty(TextEditor::Property::TEXT, "A");
+  editor.SetProperty(TextEditor::Property::FONT_FAMILY, "Test Empty Bitmap");
+  editor.SetProperty(TextEditor::Property::POINT_SIZE, 12.f);
+  editor.SetProperty(Actor::Property::SIZE, Vector2(100.f, 50.f));
+  application.GetScene().Add(editor);
+  application.SendNotification();
+  application.Render();
+
+  const auto* model = GetImpl(editor).GetTextController()->GetTextModel();
+  DALI_TEST_EQUALS(model->GetNumberOfGlyphs(), 1u, TEST_LOCATION);
+  const auto emptyGlyph = model->GetGlyphs()[0];
+  DALI_TEST_CHECK(emptyGlyph.width > 0.f && emptyGlyph.height > 0.f);
+
+  AtlasGlyphManager::GlyphStyle style;
+  AtlasManager::AtlasSlot       slot;
+  DALI_TEST_CHECK(!glyphManager.IsCached(emptyGlyph.fontId, emptyGlyph.index, style, slot));
+  DALI_TEST_EQUALS(glyphManager.GetMetrics().mGlyphCount, initialGlyphCount, TEST_LOCATION);
+
+  // An unsuccessful upload must not prevent subsequent valid text rendering.
+  editor.SetProperty(TextEditor::Property::FONT_FAMILY, "Test Sans");
+  application.SendNotification();
+  application.Render();
+
+  DALI_TEST_EQUALS(model->GetNumberOfGlyphs(), 1u, TEST_LOCATION);
+  const auto renderedGlyph = model->GetGlyphs()[0];
+  DALI_TEST_CHECK(glyphManager.IsCached(renderedGlyph.fontId, renderedGlyph.index, style, slot));
+  DALI_TEST_EQUALS(glyphManager.GetMetrics().mGlyphCount, initialGlyphCount + 1u, TEST_LOCATION);
+  END_TEST;
+}
