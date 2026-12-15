@@ -243,9 +243,14 @@ Dali::Texture FeatureBuilder::GetTexture() const
   return mTexture;
 }
 
-bool FeatureBuilder::IsEnabledAlphaMaskingOnRendering() const
+bool FeatureBuilder::IsAlphaMaskingOnRenderingEnabled() const
 {
   return mAlphaMaskingOnRendering == AlphaMaskingOnRendering::ENABLED;
+}
+
+bool FeatureBuilder::IsBorderlineEnabled() const
+{
+  return mBorderline == Borderline::ENABLED;
 }
 
 } // namespace ImageVisualShaderFeature

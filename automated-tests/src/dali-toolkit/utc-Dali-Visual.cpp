@@ -210,6 +210,21 @@ Vector4 GetAlphaPreMultipliedColor(const Vector4& color)
   return Vector4(color.r * color.a, color.g * color.a, color.b * color.a, color.a);
 }
 
+void WaitForSyncLoadingAnimatedVectorFrameRendered(Dali::Actor actor, const char* location)
+{
+  // Trigger count is 2 - render a frame + for discarded tasks at worker thread.
+  DALI_TEST_EQUALS(Test::WaitForEventThreadTrigger(2), true, location);
+
+  // There might be 1 event triggered if start frame is not 0, and render frame spend long time.
+  // if ForceRenderOnce triggered before render complete, renderer count could be zero.
+  // Consume it if required.
+  while(actor.GetRendererCount() == 0)
+  {
+    tet_printf("Warning! render frame trigger not comes yet. Let we wait one more time.\n");
+    Test::WaitForEventThreadTrigger(1, 0);
+  }
+}
+
 void WaitForAsyncLoadingAnimatedVectorFrameRendered(Dali::Actor actor, const char* location)
 {
   // Trigger count is 3 - load & render a frame + for discarded tasks at worker thread.
@@ -7108,6 +7123,175 @@ int UtcDaliVisualGetVisualRenderer(void)
 
   // Check attached renderer is same as what we got before.
   DALI_TEST_EQUALS(actor.GetRendererAt(0u), borderRenderer, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliVisualUpdateBorderlineTexturePolicy(void)
+{
+  ToolkitTestApplication application;
+  const int              visualTypes[] = {Visual::Type::IMAGE, Visual::Type::COLOR, Visual::Type::SVG, Visual::Type::GRADIENT, DevelVisual::Type::ANIMATED_VECTOR_IMAGE, DevelVisual::Type::ANIMATED_IMAGE};
+
+  for(int visualType : visualTypes)
+  {
+    tet_printf("Testing visual type %d\n", visualType);
+    Property::Map properties;
+    properties[Visual::Property::TYPE]                           = visualType;
+    properties[DevelVisual::Property::BORDERLINE_WIDTH]          = 10.0f;
+    properties[DevelVisual::Property::BORDERLINE_COLOR]          = Color::WHITE;
+    properties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY] = DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR;
+
+    switch(visualType)
+    {
+      case Visual::Type::IMAGE:
+      {
+        properties[ImageVisual::Property::URL]                 = TEST_IMAGE_FILE_NAME;
+        properties[ImageVisual::Property::SYNCHRONOUS_LOADING] = true;
+        break;
+      }
+      case Visual::Type::SVG:
+      {
+        properties[ImageVisual::Property::URL]                 = TEST_SVG_FILE_NAME;
+        properties[ImageVisual::Property::SYNCHRONOUS_LOADING] = true;
+        break;
+      }
+      case DevelVisual::Type::ANIMATED_VECTOR_IMAGE:
+      {
+        properties[ImageVisual::Property::URL]                 = TEST_VECTOR_IMAGE_FILE_NAME;
+        properties[ImageVisual::Property::SYNCHRONOUS_LOADING] = true;
+        break;
+      }
+      case DevelVisual::Type::ANIMATED_IMAGE:
+      {
+        properties[ImageVisual::Property::URL]                 = TEST_GIF_FILE_NAME;
+        properties[ImageVisual::Property::SYNCHRONOUS_LOADING] = true;
+        break;
+      }
+      case Visual::Type::COLOR:
+      {
+        properties[ColorVisual::Property::MIX_COLOR] = Color::BLUE;
+        break;
+      }
+      case Visual::Type::GRADIENT:
+      {
+        properties[GradientVisual::Property::START_POSITION] = Vector2(0.0f, 0.0f);
+        properties[GradientVisual::Property::END_POSITION]   = Vector2(1.0f, 1.0f);
+        Property::Array stopOffsets;
+        stopOffsets.PushBack(0.0f);
+        stopOffsets.PushBack(1.0f);
+        properties[GradientVisual::Property::STOP_OFFSET] = stopOffsets;
+        Property::Array stopColors;
+        stopColors.PushBack(Color::RED);
+        stopColors.PushBack(Color::BLUE);
+        properties[GradientVisual::Property::STOP_COLOR] = stopColors;
+        break;
+      }
+    }
+
+    Visual::Base visual = VisualFactory::Get().CreateVisual(properties);
+
+    DummyControl        control     = DummyControl::New(true);
+    Impl::DummyControl& controlImpl = static_cast<Impl::DummyControl&>(control.GetImplementation());
+    controlImpl.RegisterVisual(DummyControl::Property::TEST_VISUAL, visual);
+    control[Actor::Property::SIZE] = Vector2(200.0f, 200.0f);
+    application.GetScene().Add(control);
+
+    application.SendNotification();
+    application.Render();
+
+    if(visualType == DevelVisual::Type::ANIMATED_VECTOR_IMAGE)
+    {
+      // Trigger count is 2 - render a frame + for discarded tasks at worker thread.
+      WaitForSyncLoadingAnimatedVectorFrameRendered(control, TEST_LOCATION);
+    }
+    application.SendNotification();
+    application.Render();
+
+    Property::Map visualProperties;
+    visual.CreatePropertyMap(visualProperties);
+    DALI_TEST_EQUALS(visualProperties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY].Get<int>(), static_cast<int>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR), TEST_LOCATION);
+
+    Renderer        renderer    = control.GetRendererAt(0);
+    Property::Index policyIndex = renderer.GetPropertyIndex("borderlineTexturePolicy");
+    DALI_TEST_CHECK(policyIndex != Property::INVALID_INDEX);
+    DALI_TEST_EQUALS(renderer.GetProperty<float>(policyIndex), static_cast<float>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR), TEST_LOCATION);
+
+    Property::Map updates;
+    updates[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY] = DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR;
+    DevelControl::DoAction(control, DummyControl::Property::TEST_VISUAL, DevelVisual::Action::UPDATE_PROPERTY, updates);
+
+    Property::Map updatedProperties;
+    visual.CreatePropertyMap(updatedProperties);
+    DALI_TEST_EQUALS(updatedProperties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY].Get<int>(), static_cast<int>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR), TEST_LOCATION);
+    DALI_TEST_EQUALS(renderer.GetProperty<float>(policyIndex), static_cast<float>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR), TEST_LOCATION);
+
+    updates[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY] = DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR;
+    DevelControl::DoAction(control, DummyControl::Property::TEST_VISUAL, DevelVisual::Action::UPDATE_PROPERTY, updates);
+
+    Property::Map restoredProperties;
+    visual.CreatePropertyMap(restoredProperties);
+    DALI_TEST_EQUALS(restoredProperties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY].Get<int>(), static_cast<int>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR), TEST_LOCATION);
+    DALI_TEST_EQUALS(renderer.GetProperty<float>(policyIndex), static_cast<float>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR), TEST_LOCATION);
+
+    Property::Map stringUpdates;
+    stringUpdates["borderlineTexturePolicy"] = DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR;
+    DevelControl::DoAction(control, DummyControl::Property::TEST_VISUAL, DevelVisual::Action::UPDATE_PROPERTY, stringUpdates);
+
+    Property::Map stringUpdatedProperties;
+    visual.CreatePropertyMap(stringUpdatedProperties);
+    DALI_TEST_EQUALS(stringUpdatedProperties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY].Get<int>(), static_cast<int>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR), TEST_LOCATION);
+    DALI_TEST_EQUALS(renderer.GetProperty<float>(policyIndex), static_cast<float>(DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR), TEST_LOCATION);
+
+    application.GetScene().Remove(control);
+  }
+
+  END_TEST;
+}
+
+int UtcDaliVisualBorderlineTexturePolicyAfterWidthActivation(void)
+{
+  ToolkitTestApplication application;
+
+  for(bool animated : {false, true})
+  {
+    Property::Map properties;
+    properties[Visual::Property::TYPE]                           = Visual::Type::COLOR;
+    properties[ColorVisual::Property::MIX_COLOR]                 = Color::BLUE;
+    properties[DevelVisual::Property::BORDERLINE_TEXTURE_POLICY] = DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR;
+    Visual::Base visual                                          = VisualFactory::Get().CreateVisual(properties);
+
+    DummyControl        control     = DummyControl::New(true);
+    Impl::DummyControl& controlImpl = static_cast<Impl::DummyControl&>(control.GetImplementation());
+    controlImpl.RegisterVisual(DummyControl::Property::TEST_VISUAL, visual);
+    control[Actor::Property::SIZE] = Vector2(200.0f, 200.0f);
+    application.GetScene().Add(control);
+    application.SendNotification();
+    application.Render();
+
+    Renderer renderer = control.GetRendererAt(0u);
+    if(animated)
+    {
+      Animation animation = Animation::New(0.1f);
+      animation.AnimateTo(DevelControl::GetVisualProperty(control, DummyControl::Property::TEST_VISUAL, DevelVisual::Property::BORDERLINE_WIDTH), 12.0f);
+      animation.Play();
+      application.SendNotification();
+      application.Render(0u);
+      application.Render(100u);
+    }
+    else
+    {
+      Property::Map updates;
+      updates[DevelVisual::Property::BORDERLINE_WIDTH] = 12.0f;
+      DevelControl::DoAction(control, DummyControl::Property::TEST_VISUAL, DevelVisual::Action::UPDATE_PROPERTY, updates);
+      application.SendNotification();
+      application.Render();
+    }
+
+    Property::Index policyIndex = renderer.GetPropertyIndex("borderlineTexturePolicy");
+    DALI_TEST_CHECK(policyIndex != Property::INVALID_INDEX);
+    DALI_TEST_EQUALS(renderer.GetProperty<float>(policyIndex), 1.0f, TEST_LOCATION);
+    application.GetScene().Remove(control);
+  }
 
   END_TEST;
 }

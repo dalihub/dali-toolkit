@@ -32,6 +32,7 @@
 #include <typeinfo>
 
 // INTERNAL INCLUDES
+#include <dali-toolkit/devel-api/visuals/visual-properties-devel.h>
 #include <dali-toolkit/internal/graphics/builtin-shader-extern-gen.h>
 #include <dali-toolkit/internal/visuals/gradient/conic-gradient.h>
 #include <dali-toolkit/internal/visuals/gradient/linear-gradient.h>
@@ -53,7 +54,7 @@ namespace Internal
 {
 namespace
 {
-static constexpr int32_t CUSTOM_PROPERTY_COUNT(3); // alignment, scalefactor, offset
+static constexpr int32_t CUSTOM_PROPERTY_COUNT(4); // alignment, scalefactor, offset, borderline texture policy(registered in the base class)
 
 DALI_ENUM_TO_STRING_TABLE_BEGIN(UNITS)
   DALI_ENUM_TO_STRING_WITH_SCOPE(Toolkit::GradientVisual::Units, OBJECT_BOUNDING_BOX)
@@ -602,6 +603,13 @@ Shader GradientVisual::GenerateShader() const
     shader = mFactoryCache.GenerateAndSaveShader(shaderType,
                                                  vertexShaderPrefixList + SHADER_GRADIENT_VISUAL_SHADER_VERT.data(),
                                                  fragmentShaderPrefixList + SHADER_GRADIENT_VISUAL_SHADER_FRAG.data());
+
+    if(borderline)
+    {
+      // Register default borderline texture policy
+      shader.ReserveCustomProperties(1);
+      shader.RegisterUniqueProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR));
+    }
   }
 
   return shader;

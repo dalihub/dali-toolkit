@@ -134,6 +134,14 @@ enum Type
    *       w    z
    */
   CORNER_SQUARENESS = OPACITY + 7,
+
+  /**
+   * @brief The policy of the visual borderline color.
+   * @details Name "borderlineTexturePolicy", type Property::INTEGER
+   * @note Default value is BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR.
+   * @note BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR multiplies the visual color by the borderline color in the borderline area and makes the interior transparent.
+   */
+  BORDERLINE_TEXTURE_POLICY = OPACITY + 8,
 };
 
 } // namespace Property
@@ -187,6 +195,22 @@ enum Type
 } // namespace Property
 
 } // namespace Transform
+
+/**
+ * @brief Devel Visual Borderline Texture Policy.
+ */
+namespace BorderlineTexturePolicy
+{
+/**
+ * @brief Enumeration for the policy of the visual borderline color.
+ */
+enum Type
+{
+  BORDERLINE_COLOR_WITH_VISUAL_INTERIOR,             ///< Use the borderline color and keep the visual interior.
+  BORDERLINE_COLOR_MIX_TEXTURE_TRANSPARENT_INTERIOR, ///< Tint the borderline with the visual texture and leave the interior transparent.
+};
+
+} // namespace BorderlineTexturePolicy
 
 } // namespace DevelVisual
 

@@ -94,6 +94,7 @@ void PreMultiply(PixelBuffer pixelBuffer, TextureManager::MultiplyOnLoad preMult
  *
  * The masking task multiplies the colors after it applied the mask. When the mask failed to load that task
  * never runs, so the multiplication the image was requested with is done here.
+ * A buffer the loading task has already multiplied is marked as pre-multiplied and is left as it is.
  */
 void PreMultiplyUnmasked(PixelBuffer pixelBuffer, const TextureManager::TextureInfo& textureInfo)
 {
@@ -561,6 +562,10 @@ void TextureManager::RequestLoadInternal(
       case TextureManager::LoadState::LOAD_FAILED: // Failed notifies observer which then stops observing.
       case TextureManager::LoadState::NOT_STARTED:
       {
+        // A cached entry gives up its loader once its load has been notified,
+        // so a load that starts again takes the loader of this request.
+        textureInfo.animatedImageLoading = animatedImageLoading;
+
         LoadOrQueueTexture(textureInfo, observer); // If called inside NotifyObservers, queues until afterwards
         break;
       }

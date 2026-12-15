@@ -134,6 +134,7 @@ Internal::Visual::Base::Impl::Impl(FittingMode fittingMode, Toolkit::Visual::Typ
   mType(type),
   mDecorationCapabilities(decorationCapabilities),
   mAlwaysUsingBorderline(false),
+  mBorderlineUsesTexture(false),
   mAlwaysUsingCornerRadius(false),
   mAlwaysUsingCornerSquareness(false),
   mIgnoreFittingMode(false),

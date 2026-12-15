@@ -24,7 +24,9 @@
 #include "toolkit-style-monitor.h"
 
 #include <dali-toolkit/dali-toolkit.h>
+#include <dali-toolkit/devel-api/controls/control-devel.h>
 #include <dali-toolkit/devel-api/visual-factory/visual-factory.h>
+#include <dali-toolkit/internal/visuals/visual-base-impl.h>
 #include <dali.h>
 #include <dali/devel-api/actors/actor-devel.h>
 #include <dali/devel-api/object/type-registry.h>
@@ -912,6 +914,42 @@ int UtcDaliControlImplRegisterDisabledVisual(void)
   END_TEST;
 }
 
+int UtcDaliControlImplEnableVisualUnregisteredDuringResourceReady(void)
+{
+  ToolkitTestApplication application;
+
+  DummyControl              dummy       = DummyControl::New();
+  DummyControlImpl&         dummyImpl   = static_cast<DummyControlImpl&>(dummy.GetImplementation());
+  constexpr Property::Index visualIndex = 1;
+
+  Property::Map map;
+  map[Visual::Property::TYPE]           = Visual::COLOR;
+  map[ColorVisual::Property::MIX_COLOR] = Color::RED;
+
+  Toolkit::Visual::Base visual = Toolkit::VisualFactory::Get().CreateVisual(map);
+  dummyImpl.RegisterVisual(visualIndex, visual, false);
+  visual.Reset();
+
+  application.GetScene().Add(dummy);
+  application.SendNotification();
+  application.Render();
+
+  bool              callbackCalled = false;
+  ConnectionTracker tracker;
+  dummy.ResourceReadySignal().Connect(&tracker, [&](Control)
+  {
+    callbackCalled = true;
+    dummyImpl.UnregisterVisual(visualIndex);
+  });
+
+  dummyImpl.EnableVisual(visualIndex, true);
+
+  DALI_TEST_CHECK(callbackCalled);
+  DALI_TEST_CHECK(!dummyImpl.GetVisual(visualIndex));
+
+  END_TEST;
+}
+
 int UtcDaliControlImplDisableRegisteredVisual(void)
 {
   ToolkitTestApplication application;
@@ -1233,6 +1271,73 @@ int UtcDaliControlImplResourceReady(void)
   application.Render();
 
   DALI_TEST_EQUALS(gOnRelayoutCallBackCalled, false, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliControlImplRegisterReadyVisualOnScene(void)
+{
+  ToolkitTestApplication application;
+
+  DummyControl      dummy     = DummyControl::New();
+  DummyControlImpl& dummyImpl = static_cast<DummyControlImpl&>(dummy.GetImplementation());
+  application.GetScene().Add(dummy);
+
+  Property::Map map;
+  map[Visual::Property::TYPE]           = Visual::COLOR;
+  map[ColorVisual::Property::MIX_COLOR] = Color::RED;
+
+  Toolkit::Visual::Base cachedVisual = Toolkit::VisualFactory::Get().CreateVisual(map);
+  Toolkit::GetImplementation(cachedVisual).SetOnScene(dummy);
+  Toolkit::GetImplementation(cachedVisual).SetOffScene(dummy);
+  DALI_TEST_CHECK(Toolkit::GetImplementation(cachedVisual).IsResourceReady());
+
+  int               readyCount = 0;
+  ConnectionTracker tracker;
+  dummy.ResourceReadySignal().Connect(&tracker, [&](Control)
+  {
+    ++readyCount;
+  });
+
+  dummyImpl.RegisterVisual(1, cachedVisual);
+  DALI_TEST_EQUALS(readyCount, 1, TEST_LOCATION);
+
+  Toolkit::Visual::Base immediateVisual = Toolkit::VisualFactory::Get().CreateVisual(map);
+  dummyImpl.RegisterVisual(2, immediateVisual);
+  DALI_TEST_EQUALS(readyCount, 2, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliControlImplRegisterVisualCallerHandleResetDuringResourceReady(void)
+{
+  ToolkitTestApplication application;
+
+  DummyControl      dummy     = DummyControl::New();
+  DummyControlImpl& dummyImpl = static_cast<DummyControlImpl&>(dummy.GetImplementation());
+  application.GetScene().Add(dummy);
+
+  Property::Map map;
+  map[Visual::Property::TYPE]           = Visual::COLOR;
+  map[ColorVisual::Property::MIX_COLOR] = Color::RED;
+
+  Toolkit::Visual::Base visual = Toolkit::VisualFactory::Get().CreateVisual(map);
+  visual.SetName("reset-during-ready");
+
+  int               readyCount = 0;
+  ConnectionTracker tracker;
+  dummy.ResourceReadySignal().Connect(&tracker, [&](Control)
+  {
+    ++readyCount;
+    visual.Reset();
+  });
+
+  DevelControl::RegisterVisual(dummyImpl, 1, visual);
+
+  DALI_TEST_EQUALS(readyCount, 1, TEST_LOCATION);
+  DALI_TEST_CHECK(!visual);
+  DALI_TEST_CHECK(dummyImpl.GetVisual(1));
+  DALI_TEST_EQUALS(dummyImpl.GetVisual(1).GetName(), std::string("reset-during-ready"), TEST_LOCATION);
 
   END_TEST;
 }

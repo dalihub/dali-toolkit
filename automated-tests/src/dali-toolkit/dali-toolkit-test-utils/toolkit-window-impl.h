@@ -22,7 +22,10 @@
 #include <dali/integration-api/adaptor-framework/scene-holder.h>
 #include <dali/public-api/adaptor-framework/window-definitions.h>
 #include <dali/public-api/signals/slot-delegate.h>
+#include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 // INTERNAL INCLUDES
 #include <toolkit-scene-holder-impl.h>
@@ -56,17 +59,38 @@ public:
   void OnKeyEvent(Dali::Integration::SceneHolder sceneHolder, Dali::KeyEvent event);
   void OnTouchEvent(Dali::Integration::SceneHolder sceneHolder, Dali::TouchEvent event);
 
-  FocusChangedSignalType                     mFocusChangedSignal;
-  ResizedSignalType                          mResizedSignal;
-  int                                        mRotationAngle;
-  bool                                       mVisible;
-  Dali::Window::VisibilityChangedSignalType  mVisibilityChangedSignal;
-  Dali::Window::KeyEventSignalType           mKeyEventSignal;
-  Dali::Window::TouchEventSignalType         mTouchEventSignal;
-  Dali::Window::WheelEventSignalType         mWheelEventSignal;
-  DevelWindow::KeyEventGeneratedSignalType   mKeyEventGeneratedSignal;
-  DevelWindow::WheelEventGeneratedSignalType mWheelEventGeneratedSignal;
-  Dali::SlotDelegate<Window>                 mSlotDelegate;
+  bool IsMaximized() const;
+  void Maximize(bool maximize);
+  bool IsMinimized() const;
+  void Minimize(bool minimize);
+  void SetMinimumSize(Dali::Window::WindowSize size);
+  void SetMaximumSize(Dali::Window::WindowSize size);
+  void AddFramePresentedCallback(Dali::CallbackBase* callback, int32_t frameId);
+  void EmitFramePresented();
+
+  FocusChangedSignalType                                               mFocusChangedSignal;
+  ResizedSignalType                                                    mResizedSignal;
+  Dali::Window::MovedSignalType                                        mMovedSignal;
+  Dali::Window::MovedSignalType                                        mMoveCompletedSignal;
+  Dali::Window::ResizedSignalType                                      mResizeCompletedSignal;
+  int                                                                  mRotationAngle;
+  bool                                                                 mVisible;
+  Dali::Window::VisibilityChangedSignalType                            mVisibilityChangedSignal;
+  Dali::Window::KeyEventSignalType                                     mKeyEventSignal;
+  Dali::Window::TouchEventSignalType                                   mTouchEventSignal;
+  Dali::Window::WheelEventSignalType                                   mWheelEventSignal;
+  DevelWindow::KeyEventGeneratedSignalType                             mKeyEventGeneratedSignal;
+  DevelWindow::WheelEventGeneratedSignalType                           mWheelEventGeneratedSignal;
+  Dali::SlotDelegate<Window>                                           mSlotDelegate;
+  Dali::Window::WindowSize                                             mMinimumSize{0, 0};
+  Dali::Window::WindowSize                                             mMaximumSize{0, 0};
+  std::vector<std::pair<std::unique_ptr<Dali::CallbackBase>, int32_t>> mFramePresentedCallbacks;
+  bool                                                                 mMaximized{false};
+  bool                                                                 mMinimized{false};
+  bool                                                                 mFocused{false};
+  unsigned int                                                         mAuxiliaryHintId{0u};
+  Dali::String                                                         mAuxiliaryHintName;
+  Dali::String                                                         mAuxiliaryHintValue;
 };
 
 } // namespace Adaptor

@@ -21,6 +21,7 @@
 #include <dali/integration-api/debug.h>
 
 // INTERNAL INCLUDES
+#include <dali-toolkit/devel-api/visuals/visual-properties-devel.h>
 #include <dali-toolkit/internal/graphics/builtin-shader-extern-gen.h>
 #include <dali-toolkit/internal/visuals/visual-string-constants.h>
 #include <dali-toolkit/public-api/visuals/visual-properties.h>
@@ -214,11 +215,15 @@ void FeatureBuilder::GetFragmentShaderPrefixList(std::string& fragmentShaderPref
   }
 }
 
+bool FeatureBuilder::IsBorderlineEnabled() const
+{
+  return (mColorBorderline == Borderline::ENABLED);
+}
+
 bool FeatureBuilder::IsCutoutEnabled() const
 {
   return (mColorCutout == Cutout::ENABLED);
 }
-
 } // namespace ColorVisualShaderFeature
 
 ColorVisualShaderFactory::ColorVisualShaderFactory()
@@ -247,12 +252,18 @@ Shader ColorVisualShaderFactory::GetShader(VisualFactoryCache& factoryCache, con
 
     shader = factoryCache.GenerateAndSaveShader(shaderType, vertexShader, fragmentShader);
 
+    shader.ReserveCustomProperties((featureBuilder.IsCutoutEnabled() ? CUSTOM_CUTOUT_CORNER_PROPERTY_COUNT : 0) +
+                                   (featureBuilder.IsBorderlineEnabled() ? 1 : 0));
+
     if(featureBuilder.IsCutoutEnabled())
     {
-      shader.ReserveCustomProperties(CUSTOM_CUTOUT_CORNER_PROPERTY_COUNT);
       shader.RegisterUniqueProperty(CUTOUT_CORNER_RADIUS_UNIFORM_NAME, Vector4::ZERO);
       shader.RegisterUniqueProperty(CUTOUT_CORNER_RADIUS_POLICY_UNIFORM_NAME, Property::Value(static_cast<float>(Toolkit::Visual::Transform::Policy::ABSOLUTE)));
       shader.RegisterUniqueProperty(CUTOUT_CORNER_SQUARENESS_UNIFORM_NAME, Vector4::ZERO);
+    }
+    if(featureBuilder.IsBorderlineEnabled())
+    {
+      shader.RegisterUniqueProperty(BORDERLINE_TEXTURE_POLICY, static_cast<float>(Toolkit::DevelVisual::BorderlineTexturePolicy::BORDERLINE_COLOR_WITH_VISUAL_INTERIOR));
     }
   }
   return shader;
