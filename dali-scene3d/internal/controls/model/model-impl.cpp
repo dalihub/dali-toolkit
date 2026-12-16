@@ -48,7 +48,6 @@
 #include <dali-scene3d/internal/light/light-impl.h>
 #include <dali-scene3d/internal/model-components/model-node-impl.h>
 #include <dali-scene3d/internal/model-components/model-node-tree-utility.h>
-#include <dali-scene3d/internal/model-motion/motion-data-impl.h>
 #include <dali-scene3d/public-api/controls/model/model.h>
 #include <dali-scene3d/public-api/model-motion/motion-index/blend-shape-index.h>
 #include <dali-toolkit/public-api/controls/control-impl.h>
@@ -650,7 +649,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                 {
                   animation = Animation::New(motionData.GetDuration());
                 }
-                animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, Scene3D::GetImplementation(motionData).GetTimePeriod(i));
+                animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, motionData.GetTimePeriod(i));
               }
               else
               {
@@ -662,7 +661,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                   {
                     animation = Animation::New(motionData.GetDuration());
                   }
-                  animation.AnimateBetween(property, keyFrames, Scene3D::GetImplementation(motionData).GetTimePeriod(i));
+                  animation.AnimateBetween(property, keyFrames, motionData.GetTimePeriod(i));
                 }
               }
             }
@@ -693,7 +692,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                   {
                     animation = Animation::New(motionData.GetDuration());
                   }
-                  animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, Scene3D::GetImplementation(motionData).GetTimePeriod(i));
+                  animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, motionData.GetTimePeriod(i));
                 }
                 else
                 {
@@ -706,7 +705,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                     {
                       animation = Animation::New(motionData.GetDuration());
                     }
-                    animation.AnimateBetween(property, keyFrames, Scene3D::GetImplementation(motionData).GetTimePeriod(i));
+                    animation.AnimateBetween(property, keyFrames, motionData.GetTimePeriod(i));
                   }
                 }
               }

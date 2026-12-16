@@ -142,7 +142,7 @@ Scene3D::MotionData MotionData::Clone() const
     }
     if(motion.timePeriod)
     {
-      Scene3D::GetImplementation(clone).Add(index, value, *motion.timePeriod);
+      clone.Add(index, value, *motion.timePeriod);
     }
     else
     {

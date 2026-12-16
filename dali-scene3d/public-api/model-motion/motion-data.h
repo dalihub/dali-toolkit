@@ -19,6 +19,7 @@
  */
 
 // EXTERNAL INCLUDES
+#include <dali/public-api/animation/time-period.h>
 #include <dali/public-api/common/dali-common.h>
 #include <dali/public-api/object/base-handle.h>
 
@@ -228,6 +229,17 @@ public: // Public Method
   MotionValue GetValue(uint32_t index) const;
 
   /**
+   * @brief Get the time period of a motion.
+   *
+   * A motion added without a time period uses the current MotionData duration,
+   * with no delay. The index must be less than GetMotionCount().
+   *
+   * @param[in] index The index of the motion.
+   * @return The motion's time period.
+   */
+  TimePeriod GetTimePeriod(uint32_t index) const;
+
+  /**
    * @brief Append new motion.
    * @note We don't check duplicated MotionIndex internally.
    *
@@ -236,6 +248,16 @@ public: // Public Method
    * @param[in] value value of motion.
    */
   void Add(MotionIndex index, MotionValue value);
+
+  /**
+   * @brief Append a motion with an explicit time period.
+   * @note We don't check duplicated MotionIndex internally.
+   *
+   * @param[in] index Index of the motion.
+   * @param[in] value Value of the motion.
+   * @param[in] timePeriod Delay and duration used when generating an animation.
+   */
+  void Add(MotionIndex index, MotionValue value, TimePeriod timePeriod);
 
   /**
    * @brief Clear all stored motion data.

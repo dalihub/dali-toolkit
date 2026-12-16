@@ -22,8 +22,8 @@
 #include <dali/devel-api/animation/key-frames-devel.h>
 
 // INTERNAL INCLUDES
-#include <dali-scene3d/internal/model-motion/motion-data-impl.h>
 #include <dali-scene3d/public-api/model-components/model-node.h>
+#include <dali-scene3d/public-api/model-motion/motion-data.h>
 #include <dali-scene3d/public-api/model-motion/motion-index/motion-property-index.h>
 #include <dali-scene3d/public-api/model-motion/motion-value.h>
 
@@ -52,7 +52,7 @@ void AnimatedProperty::Animate(Animation& anim, Scene3D::MotionData& motionData,
           {
             const auto actorId     = actor.GetProperty<int32_t>(Actor::Property::ID);
             auto       motionIndex = Scene3D::MotionPropertyIndex::New(actorId, mPropertyName);
-            Scene3D::GetImplementation(motionData).Add(motionIndex, Scene3D::MotionValue::New(DevelKeyFrames::Clone(mKeyFrames)), mTimePeriod);
+            motionData.Add(motionIndex, Scene3D::MotionValue::New(DevelKeyFrames::Clone(mKeyFrames)), mTimePeriod);
           }
           else
           {

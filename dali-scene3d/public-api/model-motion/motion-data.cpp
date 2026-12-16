@@ -94,9 +94,19 @@ MotionValue MotionData::GetValue(uint32_t index) const
   return GetImplementation(*this).GetValue(index);
 }
 
+TimePeriod MotionData::GetTimePeriod(uint32_t index) const
+{
+  return GetImplementation(*this).GetTimePeriod(index);
+}
+
 void MotionData::Add(MotionIndex index, MotionValue value)
 {
   GetImplementation(*this).Add(index, value);
+}
+
+void MotionData::Add(MotionIndex index, MotionValue value, TimePeriod timePeriod)
+{
+  GetImplementation(*this).Add(index, value, timePeriod);
 }
 
 void MotionData::Clear()

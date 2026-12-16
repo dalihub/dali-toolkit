@@ -90,17 +90,17 @@ public: // Public Method
   Scene3D::MotionValue GetValue(uint32_t index) const;
 
   /**
-   * @copydoc Dali::Scene3D::MotionData::Add()
+   * @copydoc Dali::Scene3D::MotionData::Add(Dali::Scene3D::MotionIndex, Dali::Scene3D::MotionValue)
    */
   void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value);
 
   /**
-   * @brief Add a motion with the time period from a loaded animation.
+   * @copydoc Dali::Scene3D::MotionData::Add(Dali::Scene3D::MotionIndex, Dali::Scene3D::MotionValue, Dali::TimePeriod)
    */
   void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value, TimePeriod timePeriod);
 
   /**
-   * @brief Get the motion's time period, or the full duration for a manually added motion.
+   * @copydoc Dali::Scene3D::MotionData::GetTimePeriod()
    */
   TimePeriod GetTimePeriod(uint32_t index) const;
 

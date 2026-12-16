@@ -372,6 +372,34 @@ int UtcDaliMotionDataSetGetDuration(void)
   END_TEST;
 }
 
+int UtcDaliMotionDataAddWithTimePeriod(void)
+{
+  ToolkitTestApplication application;
+
+  MotionData motionData = MotionData::New(3.0f);
+  motionData.Add(MotionPropertyIndex::New("node", "position"), MotionValue::New(1.0f));
+  motionData.Add(MotionPropertyIndex::New("node", "scale"), MotionValue::New(2.0f), TimePeriod(0.25f, 1.5f));
+
+  DALI_TEST_EQUALS(motionData.GetMotionCount(), 2u, TEST_LOCATION);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(0u).delaySeconds, 0.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(0u).durationSeconds, 3.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(1u).delaySeconds, 0.25f, TEST_LOCATION);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(1u).durationSeconds, 1.5f, TEST_LOCATION);
+
+  MotionData clone = motionData.Clone();
+  DALI_TEST_CHECK(clone);
+  DALI_TEST_EQUALS(clone.GetTimePeriod(0u).durationSeconds, 3.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetTimePeriod(1u).delaySeconds, 0.25f, TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetTimePeriod(1u).durationSeconds, 1.5f, TEST_LOCATION);
+
+  motionData.SetDuration(4.0f);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(0u).durationSeconds, 4.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(motionData.GetTimePeriod(1u).durationSeconds, 1.5f, TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetTimePeriod(0u).durationSeconds, 3.0f, TEST_LOCATION);
+
+  END_TEST;
+}
+
 int UtcDaliMotionDataLoadBvhAndFacialAsync(void)
 {
   ToolkitTestApplication application;
