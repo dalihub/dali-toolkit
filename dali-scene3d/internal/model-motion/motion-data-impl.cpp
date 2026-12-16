@@ -134,13 +134,20 @@ Scene3D::MotionData MotionData::Clone() const
   Scene3D::MotionData clone = Scene3D::MotionData::New(mDurationSeconds);
   for(const auto& motion : mMotions)
   {
-    Scene3D::MotionIndex index = CloneMotionIndex(motion.first);
-    Scene3D::MotionValue value = CloneMotionValue(motion.second);
-    if((motion.first && !index) || (motion.second && !value))
+    Scene3D::MotionIndex index = CloneMotionIndex(motion.index);
+    Scene3D::MotionValue value = CloneMotionValue(motion.value);
+    if((motion.index && !index) || (motion.value && !value))
     {
       return Scene3D::MotionData();
     }
-    clone.Add(index, value);
+    if(motion.timePeriod)
+    {
+      Scene3D::GetImplementation(clone).Add(index, value, *motion.timePeriod);
+    }
+    else
+    {
+      clone.Add(index, value);
+    }
   }
   return clone;
 }
@@ -154,7 +161,7 @@ Scene3D::MotionIndex MotionData::GetIndex(uint32_t index) const
 {
   if(index < mMotions.size())
   {
-    return mMotions[index].first;
+    return mMotions[index].index;
   }
   return Scene3D::MotionIndex();
 }
@@ -163,14 +170,25 @@ Scene3D::MotionValue MotionData::GetValue(uint32_t index) const
 {
   if(index < mMotions.size())
   {
-    return mMotions[index].second;
+    return mMotions[index].value;
   }
   return Scene3D::MotionValue();
 }
 
 void MotionData::Add(Scene3D::MotionIndex index, Scene3D::MotionValue value)
 {
-  mMotions.emplace_back(index, value);
+  mMotions.push_back({index, value, std::nullopt});
+}
+
+void MotionData::Add(Scene3D::MotionIndex index, Scene3D::MotionValue value, TimePeriod timePeriod)
+{
+  mMotions.push_back({index, value, timePeriod});
+}
+
+TimePeriod MotionData::GetTimePeriod(uint32_t index) const
+{
+  DALI_ASSERT_ALWAYS(index < mMotions.size());
+  return mMotions[index].timePeriod.value_or(TimePeriod(mDurationSeconds));
 }
 
 void MotionData::Clear()

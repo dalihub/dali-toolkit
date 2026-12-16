@@ -192,9 +192,10 @@ public: // Public Method
   /**
    * @brief Create an independent copy of the stored motions and duration.
    *
-   * Each MotionIndex, MotionValue, and KeyFrames object is copied. Changes to
-   * either MotionData after cloning do not affect the other. An in-progress
-   * load and connections to LoadCompletedSignal are not copied.
+   * Each MotionIndex, MotionValue, and KeyFrames object is copied, along with
+   * the timing of each motion. Changes to either MotionData after cloning do
+   * not affect the other. An in-progress load and connections to
+   * LoadCompletedSignal are not copied.
    *
    * @return A new MotionData object, or an empty handle if a motion has an unsupported index or value type
    */

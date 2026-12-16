@@ -19,12 +19,13 @@
  */
 
 // EXTERNAL INCLUDES
+#include <dali/public-api/animation/time-period.h>
 #include <dali/public-api/common/dali-common.h>
 #include <dali/public-api/common/intrusive-ptr.h>
 #include <dali/public-api/object/base-object.h>
 
 #include <dali/devel-api/common/vector-wrapper.h>
-#include <utility> ///< for std::pair
+#include <optional>
 
 // INTERNAL INCLUDES
 #include <dali-scene3d/integration-api/loader/animation-definition.h>
@@ -92,6 +93,16 @@ public: // Public Method
    * @copydoc Dali::Scene3D::MotionData::Add()
    */
   void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value);
+
+  /**
+   * @brief Add a motion with the time period from a loaded animation.
+   */
+  void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value, TimePeriod timePeriod);
+
+  /**
+   * @brief Get the motion's time period, or the full duration for a manually added motion.
+   */
+  TimePeriod GetTimePeriod(uint32_t index) const;
 
   /**
    * @copydoc Dali::Scene3D::MotionData::Clear()
@@ -163,7 +174,14 @@ private:
   MotionDataLoadTaskPtr                        mMotionDataLoadTask{nullptr};
   Scene3D::MotionData::LoadCompletedSignalType mLoadCompletedSignal;
 
-  std::vector<std::pair<Scene3D::MotionIndex, Scene3D::MotionValue>> mMotions{};
+  struct MotionEntry
+  {
+    Scene3D::MotionIndex      index;
+    Scene3D::MotionValue      value;
+    std::optional<TimePeriod> timePeriod;
+  };
+
+  std::vector<MotionEntry> mMotions{};
 
   float mDurationSeconds{0.0f}; ///< Duration of animation if we generate this motion data as Dali::Animation.
 };

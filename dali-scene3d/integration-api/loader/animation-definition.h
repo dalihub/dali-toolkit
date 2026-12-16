@@ -70,6 +70,16 @@ public: // METHODS
   Animation ReAnimate(AnimatedProperty::GetActor getActor);
 
   /**
+   * @brief Creates an Animation and extracts its key-frame motions in the same pass.
+   *
+   * @param[in] getActor Function to resolve each animated actor.
+   * @param[out] motionData Extracted motions, or an empty handle if this definition
+   * has playback settings or properties that MotionData cannot reproduce.
+   * @return The animation created from this definition.
+   */
+  Animation ReAnimate(AnimatedProperty::GetActor getActor, Scene3D::MotionData& motionData);
+
+  /**
    * @brief Set the name of the animation.
    *
    * @SINCE_2_2.22

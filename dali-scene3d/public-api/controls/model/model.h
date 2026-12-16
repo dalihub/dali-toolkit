@@ -302,6 +302,33 @@ public:
   Dali::Animation GetAnimation(const Dali::String& name) const;
 
   /**
+   * @brief Gets the motion data for a loaded animation at the index.
+   *
+   * Returns an independent copy of the model's stored motion data, including its
+   * key frames and animation timing. Changes to the returned data do not change
+   * later results or the Animation returned by GetAnimation(). Numeric ModelNode
+   * IDs in the motion data are Actor IDs and are valid for this model instance.
+   *
+   * @param[in] index Index of animation to be retrieved.
+   * @return MotionData, or an empty handle if the index is invalid or the
+   * animation has settings that MotionData cannot reproduce.
+   * @note This method should be called after Model load finished.
+   */
+  MotionData GetMotionData(uint32_t index) const;
+
+  /**
+   * @brief Gets the motion data for the first loaded animation with the given name.
+   *
+   * Returns an independent copy of the model's stored motion data.
+   *
+   * @param[in] name Name of animation to be retrieved.
+   * @return MotionData, or an empty handle if the name is not found or the
+   * animation has settings that MotionData cannot reproduce.
+   * @note This method should be called after Model load finished.
+   */
+  MotionData GetMotionData(const Dali::String& name) const;
+
+  /**
    * @brief Gets number of camera parameters those loaded from model file.
    *
    * @SINCE_2_2.15

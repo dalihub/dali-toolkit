@@ -18,6 +18,7 @@
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali-toolkit/dali-toolkit.h>
 #include <dali/devel-api/actors/actor-devel.h>
+#include <dali/devel-api/animation/key-frames-devel.h>
 #include <dali/devel-api/common/map-wrapper.h>
 #include <dali/devel-api/common/vector-wrapper.h>
 #include <dali/devel-api/object/type-registry.h>
@@ -34,6 +35,7 @@
 
 #include <dali-scene3d/public-api/model-motion/motion-data.h>
 #include <dali-scene3d/public-api/model-motion/motion-index/blend-shape-index.h>
+#include <dali-scene3d/public-api/model-motion/motion-index/motion-property-index.h>
 #include <dali-scene3d/public-api/model-motion/motion-index/motion-transform-index.h>
 
 #include <dali-scene3d/integration-api/loader/node-definition.h>
@@ -1187,6 +1189,87 @@ int UtcDaliModelAnimation01(void)
   Animation animationByName = model.GetAnimation("animation_AnimatedCube");
   DALI_TEST_CHECK(animationByName);
   DALI_TEST_EQUALS(animationByIndex, animationByName, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliModelGetMotionData(void)
+{
+  ToolkitTestApplication application;
+
+  Scene3D::Model model = Scene3D::Model::New(TEST_GLTF_FILE_NAME);
+  model.SetProperty(Dali::Actor::Property::SIZE, Vector2(50, 50));
+  application.GetScene().Add(model);
+
+  gResourceReadyCalled = false;
+  model.ResourceReadySignal().Connect(&OnResourceReady);
+  application.SendNotification();
+  application.Render();
+  DALI_TEST_EQUALS(Test::WaitForEventThreadTrigger(1), true, TEST_LOCATION);
+  application.SendNotification();
+  application.Render();
+
+  DALI_TEST_EQUALS(gResourceReadyCalled, true, TEST_LOCATION);
+  DALI_TEST_EQUALS(model.GetAnimationCount(), 1u, TEST_LOCATION);
+  auto motionData       = model.GetMotionData(0u);
+  auto motionDataByName = model.GetMotionData("animation_AnimatedCube");
+  DALI_TEST_CHECK(motionData);
+  DALI_TEST_CHECK(motionDataByName);
+  DALI_TEST_CHECK(motionDataByName != motionData);
+  DALI_TEST_CHECK(motionDataByName.GetIndex(0u) != motionData.GetIndex(0u));
+  DALI_TEST_CHECK(motionDataByName.GetValue(0u) != motionData.GetValue(0u));
+  DALI_TEST_CHECK(!model.GetMotionData(1u));
+  DALI_TEST_CHECK(!model.GetMotionData(""));
+  DALI_TEST_CHECK(!model.GetMotionData("missing"));
+  DALI_TEST_EQUALS(motionData.GetDuration(), model.GetAnimation(0u).GetDuration(), TEST_LOCATION);
+  DALI_TEST_CHECK(motionData.GetMotionCount() > 0u);
+
+  for(uint32_t index = 0u; index < motionData.GetMotionCount(); ++index)
+  {
+    auto propertyIndex = Scene3D::MotionPropertyIndex::DownCast(motionData.GetIndex(index));
+    DALI_TEST_CHECK(propertyIndex);
+    DALI_TEST_CHECK(propertyIndex.GetModelNodeId().type == Property::Key::Type::INDEX);
+    DALI_TEST_CHECK(propertyIndex.GetPropertyId().type == Property::Key::Type::STRING);
+    DALI_TEST_CHECK(motionData.GetValue(index).GetKeyFrames());
+  }
+
+  Animation generated = model.GenerateMotionDataAnimation(motionData);
+  DALI_TEST_CHECK(generated);
+  DALI_TEST_EQUALS(generated.GetDuration(), model.GetAnimation(0u).GetDuration(), TEST_LOCATION);
+
+  auto          copiedIndex = Scene3D::MotionPropertyIndex::DownCast(motionData.GetIndex(0u));
+  Property::Key propertyId  = copiedIndex.GetPropertyId();
+  copiedIndex.SetPropertyId("cloneOnly");
+  DALI_TEST_CHECK(Scene3D::MotionPropertyIndex::DownCast(model.GetMotionData(0u).GetIndex(0u)).GetPropertyId() == propertyId);
+
+  KeyFrames  copiedFrames = motionData.GetValue(0u).GetKeyFrames();
+  const auto frameCount   = DevelKeyFrames::GetKeyFrameCount(copiedFrames);
+  DALI_TEST_CHECK(frameCount > 0u);
+  float           progress;
+  Property::Value frameValue;
+  DevelKeyFrames::GetKeyFrame(copiedFrames, 0u, progress, frameValue);
+  copiedFrames.Add(1.0f, frameValue);
+  DALI_TEST_EQUALS(DevelKeyFrames::GetKeyFrameCount(copiedFrames), frameCount + 1u, TEST_LOCATION);
+  DALI_TEST_EQUALS(DevelKeyFrames::GetKeyFrameCount(model.GetMotionData(0u).GetValue(0u).GetKeyFrames()), frameCount, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliModelSetMotionDataByActorId(void)
+{
+  ToolkitTestApplication application;
+  Scene3D::Model         model = Scene3D::Model::New();
+  Scene3D::ModelNode     node  = Scene3D::ModelNode::New();
+  model.AddModelNode(node);
+  application.GetScene().Add(model);
+
+  Scene3D::MotionData motionData = Scene3D::MotionData::New();
+  motionData.Add(Scene3D::MotionPropertyIndex::New(node.GetProperty<int32_t>(Actor::Property::ID), "scale"),
+                 Scene3D::MotionValue::New(Vector3(2.0f, 3.0f, 4.0f)));
+  model.SetMotionData(motionData);
+  application.SendNotification();
+  application.Render();
+  DALI_TEST_EQUALS(node.GetProperty<Vector3>(Actor::Property::SCALE), Vector3(2.0f, 3.0f, 4.0f), TEST_LOCATION);
 
   END_TEST;
 }

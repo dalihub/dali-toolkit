@@ -18,6 +18,9 @@
 // CLASS HEADER
 #include <dali-scene3d/integration-api/loader/animation-definition.h>
 
+// INTERNAL INCLUDES
+#include <dali-scene3d/public-api/model-motion/motion-data.h>
+
 namespace DALI_NAMESPACE::Scene3D::Loader
 {
 const float AnimationDefinition::DEFAULT_DURATION_SECONDS = 1.f;
@@ -70,6 +73,12 @@ void AnimationDefinition::Animate(Animation& animation, AnimatedProperty::GetAct
 
 Animation AnimationDefinition::ReAnimate(AnimatedProperty::GetActor getActor)
 {
+  Scene3D::MotionData emptyMotionData;
+  return ReAnimate(getActor, emptyMotionData);
+}
+
+Animation AnimationDefinition::ReAnimate(AnimatedProperty::GetActor getActor, Scene3D::MotionData& motionData)
+{
   // Create and configure new animation.
   Animation animation = Animation::New(mDuration);
   animation.SetLoopCount(mLoopCount);
@@ -79,7 +88,40 @@ Animation AnimationDefinition::ReAnimate(AnimatedProperty::GetActor getActor)
   animation.SetSpeedFactor(mSpeedFactor);
   animation.SetPlayRange(mPlayRange);
 
-  Animate(animation, getActor);
+  if(motionData)
+  {
+    const bool hasDefaultSettings = mLoopCount == 1 && mDisconnectAction == Animation::BAKE_FINAL && mEndAction == Animation::BAKE &&
+                                    mSpeedFactor == 1.0f && mPlayRange.x == 0.0f && mPlayRange.y == 1.0f;
+    bool hasKeyFramesOnly = !mProperties.Empty();
+    for(const auto& property : mProperties)
+    {
+      if(!property.mKeyFrames || property.mValue || property.mAlphaFunction.GetMode() != AlphaFunction::BUILTIN_FUNCTION ||
+         property.mAlphaFunction.GetBuiltinFunction() != AlphaFunction::DEFAULT)
+      {
+        hasKeyFramesOnly = false;
+        break;
+      }
+    }
+
+    if(hasDefaultSettings && hasKeyFramesOnly)
+    {
+      motionData.Clear();
+      motionData.SetDuration(mDuration);
+    }
+    else
+    {
+      motionData.Reset();
+    }
+  }
+
+  for(const auto& property : mProperties)
+  {
+    property.Animate(animation, motionData, getActor);
+  }
+  if(motionData && motionData.GetMotionCount() == 0u)
+  {
+    motionData.Reset();
+  }
   return animation;
 }
 
