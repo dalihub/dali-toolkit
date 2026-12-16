@@ -69,6 +69,11 @@ protected:
 
 public: // Public Method
   /**
+   * @copydoc Dali::Scene3D::MotionData::Clone()
+   */
+  Scene3D::MotionData Clone() const;
+
+  /**
    * @copydoc Dali::Scene3D::MotionData::GetMotionCount()
    */
   uint32_t GetMotionCount() const;

@@ -17,6 +17,7 @@
 
 #include <dali-toolkit-test-suite-utils.h>
 #include <dali-toolkit/dali-toolkit.h>
+#include <dali/devel-api/animation/key-frames-devel.h>
 #include <dali/devel-api/object/type-registry.h>
 #include <stdlib.h>
 #include <fstream>
@@ -150,6 +151,113 @@ int UtcDaliMotionDataCopyAndAssignment(void)
 
   assign = copy;
   DALI_TEST_CHECK(assign == motionData);
+
+  END_TEST;
+}
+
+int UtcDaliMotionDataClone(void)
+{
+  ToolkitTestApplication application;
+
+  KeyFrames keyFrames = KeyFrames::New();
+  keyFrames.Add(0.0f, 1.0f);
+  keyFrames.Add(0.5f, 2.0f);
+  keyFrames.Add(1.0f, 3.0f);
+
+  MotionData source = MotionData::New(2.5f);
+  source.Add(MotionPropertyIndex::New(42, "opacity"), MotionValue::New(0.5f));
+  source.Add(MotionTransformIndex::New("arm", MotionTransformIndex::TransformType::POSITION_X), MotionValue::New(keyFrames));
+  source.Add(BlendShapeIndex::New("face", 3), MotionValue::New());
+
+  const MotionData& constSource = source;
+  MotionData        clone       = constSource.Clone();
+  DALI_TEST_CHECK(clone);
+  DALI_TEST_CHECK(clone != source);
+  DALI_TEST_EQUALS(clone.GetDuration(), source.GetDuration(), TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetMotionCount(), source.GetMotionCount(), TEST_LOCATION);
+  DALI_TEST_CHECK(&clone.LoadCompletedSignal() != &source.LoadCompletedSignal());
+
+  MotionPropertyIndex propertyIndex = MotionPropertyIndex::DownCast(clone.GetIndex(0u));
+  DALI_TEST_CHECK(propertyIndex);
+  DALI_TEST_CHECK(propertyIndex != source.GetIndex(0u));
+  DALI_TEST_CHECK(propertyIndex.GetModelNodeId().type == Property::Key::Type::INDEX);
+  DALI_TEST_EQUALS(propertyIndex.GetModelNodeId().indexKey, 42u, TEST_LOCATION);
+  DALI_TEST_CHECK(propertyIndex.GetPropertyId().type == Property::Key::Type::STRING);
+  DALI_TEST_EQUALS(propertyIndex.GetPropertyId().stringKey, "opacity", TEST_LOCATION);
+  DALI_TEST_CHECK(!MotionTransformIndex::DownCast(clone.GetIndex(0u)));
+
+  MotionTransformIndex transformIndex = MotionTransformIndex::DownCast(clone.GetIndex(1u));
+  DALI_TEST_CHECK(transformIndex);
+  DALI_TEST_CHECK(transformIndex != source.GetIndex(1u));
+  DALI_TEST_EQUALS(transformIndex.GetModelNodeId().stringKey, "arm", TEST_LOCATION);
+  DALI_TEST_CHECK(transformIndex.GetTransformType() == MotionTransformIndex::TransformType::POSITION_X);
+
+  BlendShapeIndex blendShapeIndex = BlendShapeIndex::DownCast(clone.GetIndex(2u));
+  DALI_TEST_CHECK(blendShapeIndex);
+  DALI_TEST_CHECK(blendShapeIndex != source.GetIndex(2u));
+  DALI_TEST_EQUALS(blendShapeIndex.GetModelNodeId().stringKey, "face", TEST_LOCATION);
+  DALI_TEST_CHECK(blendShapeIndex.GetBlendShapeId().type == Property::Key::Type::INDEX);
+  DALI_TEST_EQUALS(blendShapeIndex.GetBlendShapeId().indexKey, 3u, TEST_LOCATION);
+
+  MotionValue staticValue = clone.GetValue(0u);
+  DALI_TEST_CHECK(staticValue != source.GetValue(0u));
+  DALI_TEST_CHECK(staticValue.GetValueType() == MotionValue::ValueType::PROPERTY_VALUE);
+  DALI_TEST_EQUALS(staticValue.GetPropertyValue().Get<float>(), 0.5f, TEST_LOCATION);
+
+  MotionValue animatedValue = clone.GetValue(1u);
+  DALI_TEST_CHECK(animatedValue != source.GetValue(1u));
+  DALI_TEST_CHECK(animatedValue.GetValueType() == MotionValue::ValueType::KEY_FRAMES);
+  KeyFrames clonedFrames = animatedValue.GetKeyFrames();
+  DALI_TEST_CHECK(clonedFrames != keyFrames);
+  DALI_TEST_EQUALS(DevelKeyFrames::GetKeyFrameCount(clonedFrames), 3u, TEST_LOCATION);
+  float           progress;
+  Property::Value frameValue;
+  DevelKeyFrames::GetKeyFrame(clonedFrames, 1u, progress, frameValue);
+  DALI_TEST_EQUALS(progress, 0.5f, TEST_LOCATION);
+  DALI_TEST_EQUALS(frameValue.Get<float>(), 2.0f, TEST_LOCATION);
+
+  MotionValue invalidValue = clone.GetValue(2u);
+  DALI_TEST_CHECK(invalidValue);
+  DALI_TEST_CHECK(invalidValue != source.GetValue(2u));
+  DALI_TEST_CHECK(invalidValue.GetValueType() == MotionValue::ValueType::INVALID);
+
+  propertyIndex.SetPropertyId("newProperty");
+  DALI_TEST_EQUALS(MotionPropertyIndex::DownCast(source.GetIndex(0u)).GetPropertyId().stringKey, "opacity", TEST_LOCATION);
+  transformIndex.SetTransformType(MotionTransformIndex::TransformType::SCALE_X);
+  DALI_TEST_CHECK(MotionTransformIndex::DownCast(source.GetIndex(1u)).GetTransformType() == MotionTransformIndex::TransformType::POSITION_X);
+  blendShapeIndex.SetBlendShapeId(4);
+  DALI_TEST_EQUALS(BlendShapeIndex::DownCast(source.GetIndex(2u)).GetBlendShapeId().indexKey, 3u, TEST_LOCATION);
+  staticValue.SetValue(0.75f);
+  DALI_TEST_EQUALS(source.GetValue(0u).GetPropertyValue().Get<float>(), 0.5f, TEST_LOCATION);
+  DevelKeyFrames::SetKeyFrameValue(clonedFrames, 1u, 8.0f);
+  DevelKeyFrames::GetKeyFrame(keyFrames, 1u, progress, frameValue);
+  DALI_TEST_EQUALS(frameValue.Get<float>(), 2.0f, TEST_LOCATION);
+
+  source.SetDuration(10.0f);
+  source.Clear();
+  DALI_TEST_EQUALS(clone.GetDuration(), 2.5f, TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetMotionCount(), 3u, TEST_LOCATION);
+
+  END_TEST;
+}
+
+int UtcDaliMotionDataCloneEmptyHandles(void)
+{
+  ToolkitTestApplication application;
+
+  MotionData source = MotionData::New(1.0f);
+  MotionData clone  = source.Clone();
+  DALI_TEST_CHECK(clone);
+  DALI_TEST_CHECK(clone != source);
+  DALI_TEST_EQUALS(clone.GetDuration(), 1.0f, TEST_LOCATION);
+  DALI_TEST_EQUALS(clone.GetMotionCount(), 0u, TEST_LOCATION);
+
+  source.Add(MotionIndex(), MotionValue());
+  clone = source.Clone();
+  DALI_TEST_CHECK(clone);
+  DALI_TEST_EQUALS(clone.GetMotionCount(), 1u, TEST_LOCATION);
+  DALI_TEST_CHECK(!clone.GetIndex(0u));
+  DALI_TEST_CHECK(!clone.GetValue(0u));
 
   END_TEST;
 }

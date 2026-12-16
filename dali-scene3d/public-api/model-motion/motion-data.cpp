@@ -74,6 +74,11 @@ MotionData::MotionData(Dali::Scene3D::Internal::MotionData* internal)
 
 // Public Method
 
+MotionData MotionData::Clone() const
+{
+  return GetImplementation(*this).Clone();
+}
+
 uint32_t MotionData::GetMotionCount() const
 {
   return GetImplementation(*this).GetMotionCount();
