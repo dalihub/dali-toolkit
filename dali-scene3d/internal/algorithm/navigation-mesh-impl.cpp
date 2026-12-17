@@ -20,7 +20,6 @@
 // EXTERNAL INCLUDES
 #include <dali/devel-api/common/list-wrapper.h>
 #include <dali/integration-api/debug.h>
-#include <dali/public-api/common/type-traits.h>
 
 #include <algorithm>
 #include <filesystem>
@@ -87,7 +86,7 @@ NavigationMesh::NavigationMesh(const Dali::Vector<uint8_t>& buffer)
   std::copy(buffer.begin(), buffer.end(), mBuffer.begin());
 
   // Setup header from the buffer
-  mHeader      = *Dali::AssumeAlignedCast<NavigationMeshHeader_V10*>(mBuffer.Data());
+  mHeader      = *reinterpret_cast<NavigationMeshHeader_V10*>(mBuffer.Data());
   mCurrentFace = Scene3D::Algorithm::NavigationMesh::NULL_FACE;
 }
 
@@ -228,7 +227,7 @@ bool NavigationMesh::FindFloor(const Dali::Vector3& position, Dali::Vector3& out
 
 const Poly* NavigationMesh::GetFace(FaceIndex index) const
 {
-  auto* basePtr = Dali::AssumeAlignedCast<const Poly*>(mBuffer.Data() + mHeader.dataOffset + mHeader.polyDataOffset);
+  auto* basePtr = reinterpret_cast<const Poly*>(mBuffer.Data() + mHeader.dataOffset + mHeader.polyDataOffset);
   return &basePtr[index];
 }
 
@@ -238,7 +237,7 @@ const Edge* NavigationMesh::GetEdge(EdgeIndex index) const
   {
     return nullptr;
   }
-  auto* basePtr = Dali::AssumeAlignedCast<const Edge*>(mBuffer.Data() + mHeader.dataOffset + mHeader.edgeDataOffset);
+  auto* basePtr = reinterpret_cast<const Edge*>(mBuffer.Data() + mHeader.dataOffset + mHeader.edgeDataOffset);
   return &basePtr[index];
 }
 
@@ -248,7 +247,7 @@ const Vertex* NavigationMesh::GetVertex(VertexIndex index) const
   {
     return nullptr;
   }
-  auto* basePtr = Dali::AssumeAlignedCast<const Vertex*>(mBuffer.Data() + mHeader.dataOffset + mHeader.vertexDataOffset);
+  auto* basePtr = reinterpret_cast<const Vertex*>(mBuffer.Data() + mHeader.dataOffset + mHeader.vertexDataOffset);
   return &basePtr[index];
 }
 

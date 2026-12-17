@@ -22,7 +22,6 @@
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
 #include <dali/public-api/common/dali-utility.h>
-#include <dali/public-api/common/type-traits.h>
 
 #include <locale>
 
@@ -560,7 +559,7 @@ void UsdLoaderImpl::Impl::ProcessMeshIndices(MeshDefinition& meshDefinition, std
   // To store the final triangulated indices, we need space for uint32_t.
   meshDefinition.mRawData->mIndices.Resize(indexArrayTriangulated.size() * 2);
 
-  auto indicesData = Dali::AssumeAlignedCast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
+  auto indicesData = reinterpret_cast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
   for(size_t i = 0; i < indexArrayTriangulated.size(); i++)
   {
     indicesData[i] = indexArrayTriangulated[i];
@@ -648,13 +647,13 @@ void UsdLoaderImpl::Impl::GenerateNormal(MeshDefinition& meshDefinition)
   const uint32_t numIndices = meshDefinition.mRawData->mIndices.Empty() ? attribs[0].mNumElements : static_cast<uint32_t>(meshDefinition.mRawData->mIndices.Size() / 2);
 
   // Pointer to the vertex positions
-  auto* positions = Dali::AssumeAlignedCast<const Vector3*>(attribs[0].mData.Data());
+  auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
 
   Dali::Vector<uint8_t> buffer(attribs[0].mNumElements * sizeof(Vector3));
-  auto                  normals = Dali::AssumeAlignedCast<Vector3*>(buffer.Data());
+  auto                  normals = reinterpret_cast<Vector3*>(buffer.Data());
 
   // Pointer to the index data
-  auto indicesData = Dali::AssumeAlignedCast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
+  auto indicesData = reinterpret_cast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
 
   // Loop through each triangle (3 indices at a time)
   for(uint32_t i = 0; i < numIndices; i += 3)
@@ -780,7 +779,7 @@ void UsdLoaderImpl::Impl::GenerateTangents(MeshDefinition& meshDefinition, std::
 
   // Required positions, normals, uvs (if we have them).
   Dali::Vector<uint8_t> buffer(attribs[0].mNumElements * sizeof(Vector3));
-  auto                  tangentsData = Dali::AssumeAlignedCast<Vector3*>(buffer.Data());
+  auto                  tangentsData = reinterpret_cast<Vector3*>(buffer.Data());
 
   // Check if UVs are present. Tangents require UV coordinates for calculation.
   bool hasUVs = texcoords.size() > 0 && attribs.Size() == 3;
@@ -791,11 +790,11 @@ void UsdLoaderImpl::Impl::GenerateTangents(MeshDefinition& meshDefinition, std::
     const uint32_t numIndices = meshDefinition.mRawData->mIndices.Empty() ? attribs[0].mNumElements : static_cast<uint32_t>(meshDefinition.mRawData->mIndices.Size() / 2);
 
     // Pointers to the vertex positions and UV coordinates.
-    auto* positions = Dali::AssumeAlignedCast<const Vector3*>(attribs[0].mData.Data());
-    auto* uvs       = Dali::AssumeAlignedCast<const Vector2*>(attribs[2].mData.Data());
+    auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
+    auto* uvs       = reinterpret_cast<const Vector2*>(attribs[2].mData.Data());
 
     // Pointer to the index data.
-    auto indicesData = Dali::AssumeAlignedCast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
+    auto indicesData = reinterpret_cast<uint32_t*>(meshDefinition.mRawData->mIndices.Data());
 
     // Loop over each triangle (three indices at a time).
     for(uint32_t i = 0; i < numIndices; i += 3)
@@ -839,7 +838,7 @@ void UsdLoaderImpl::Impl::GenerateTangents(MeshDefinition& meshDefinition, std::
   }
 
   // Normalize the accumulated tangents.
-  auto* normalsData = Dali::AssumeAlignedCast<const Vector3*>(attribs[1].mData.Data());
+  auto* normalsData = reinterpret_cast<const Vector3*>(attribs[1].mData.Data());
   auto  iEnd        = normalsData + attribs[1].mNumElements;
   while(normalsData != iEnd)
   {
@@ -985,7 +984,7 @@ void UsdLoaderImpl::Impl::ProcessMeshColors(MeshDefinition& meshDefinition, std:
   {
     // If no colors are defined, use white color (Vector4::ONE)
     Dali::Vector<uint8_t> buffer(worldPosition.size() * sizeof(Vector4));
-    auto                  bufferColors = Dali::AssumeAlignedCast<Vector4*>(buffer.Data());
+    auto                  bufferColors = reinterpret_cast<Vector4*>(buffer.Data());
 
     for(uint32_t i = 0; i < worldPosition.size(); i++)
     {

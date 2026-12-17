@@ -24,7 +24,6 @@
 #include <dali/integration-api/locale-numeric-guard.h>
 #include <dali/integration-api/string-utils.h>
 #include <dali/public-api/animation/constraints.h>
-#include <dali/public-api/common/type-traits.h>
 #include <stdarg.h>
 #include <algorithm>
 #include <cstring>
@@ -140,11 +139,11 @@ Geometry MakeTexturedQuadGeometry(TexturedQuadOptions::Type options)
 
   if(MaskMatch(options, TexturedQuadOptions::FLIP_VERTICAL))
   {
-    Vector2* uv = Dali::AssumeAlignedCast<Vector2*>(reinterpret_cast<uint8_t*>(bytes.data()) + uvOffset);
+    Vector2* uv = reinterpret_cast<Vector2*>(reinterpret_cast<uint8_t*>(bytes.data()) + uvOffset);
     for(int i = 0; i < 4; ++i)
     {
       uv->y = 1.0f - uv->y;
-      uv    = Dali::AssumeAlignedCast<Vector2*>(reinterpret_cast<uint8_t*>(uv) + stride);
+      uv    = reinterpret_cast<Vector2*>(reinterpret_cast<uint8_t*>(uv) + stride);
     }
   }
 

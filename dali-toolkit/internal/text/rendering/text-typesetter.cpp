@@ -24,7 +24,6 @@
 #include <dali/public-api/adaptor-framework/pixel-buffer-operations.h>
 #include <dali/public-api/common/constants.h>
 #include <dali/public-api/common/dali-utility.h>
-#include <dali/public-api/common/type-traits.h>
 #include <dali/public-api/math/math-utils.h>
 #include <memory.h>
 #include <cmath>
@@ -104,8 +103,8 @@ void CombineImageBuffer(PixelBuffer& __restrict__ topPixelBuffer, PixelBuffer& _
 {
   // Assume that we always combine two RGBA images
   // Jump with 4bytes for optimize runtime.
-  uint32_t* topBuffer    = Dali::AssumeAlignedCast<uint32_t*>(topPixelBuffer.GetBuffer());
-  uint32_t* bottomBuffer = Dali::AssumeAlignedCast<uint32_t*>(bottomPixelBuffer.GetBuffer());
+  uint32_t* topBuffer    = reinterpret_cast<uint32_t*>(topPixelBuffer.GetBuffer());
+  uint32_t* bottomBuffer = reinterpret_cast<uint32_t*>(bottomPixelBuffer.GetBuffer());
 
   if(topBuffer == nullptr && bottomBuffer == nullptr)
   {
@@ -472,7 +471,7 @@ PixelBuffer Typesetter::CreateFullBackgroundBuffer(const uint32_t bufferWidth, c
 
   PixelBuffer buffer = PixelBuffer::New(bufferWidth, bufferHeight, Pixel::RGBA8888);
 
-  uint32_t* bitmapBuffer = Dali::AssumeAlignedCast<uint32_t*>(buffer.GetBuffer());
+  uint32_t* bitmapBuffer = reinterpret_cast<uint32_t*>(buffer.GetBuffer());
 
   uint32_t packedBackgroundColor       = 0u;
   uint8_t* packedBackgroundColorBuffer = reinterpret_cast<uint8_t*>(&packedBackgroundColor);
@@ -562,8 +561,8 @@ void Typesetter::SetMaskForImageBuffer(PixelBuffer& __restrict__ topPixelBuffer,
 {
   // Assume that we always combine two RGBA images
   // Jump with 4bytes for optimize runtime.
-  uint32_t* topBuffer    = Dali::AssumeAlignedCast<uint32_t*>(topPixelBuffer.GetBuffer());
-  uint32_t* bottomBuffer = Dali::AssumeAlignedCast<uint32_t*>(bottomPixelBuffer.GetBuffer());
+  uint32_t* topBuffer    = reinterpret_cast<uint32_t*>(topPixelBuffer.GetBuffer());
+  uint32_t* bottomBuffer = reinterpret_cast<uint32_t*>(bottomPixelBuffer.GetBuffer());
 
   if(topBuffer == nullptr || bottomBuffer == nullptr)
   {

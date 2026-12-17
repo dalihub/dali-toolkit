@@ -15,7 +15,6 @@
  */
 
 #include "test-graphics-buffer.h"
-#include <dali/public-api/common/type-traits.h>
 #include <sstream>
 #include "dali-test-suite-utils.h"
 #include "test-graphics-program.h"
@@ -133,44 +132,44 @@ void TestGraphicsBuffer::BindAsUniformBuffer(const TestGraphicsProgram* program,
       {
         case Property::VECTOR4:
         {
-          auto value = *Dali::AssumeAlignedCast<const Dali::Vector4*>(data + member.offsets[i]);
+          auto value = *reinterpret_cast<const Dali::Vector4*>(data + member.offsets[i]);
           mGl.Uniform4f(member.locations[i], value.x, value.y, value.z, value.w);
           break;
         }
         case Property::VECTOR3:
         {
-          auto value = *Dali::AssumeAlignedCast<const Dali::Vector3*>(data + member.offsets[i]);
+          auto value = *reinterpret_cast<const Dali::Vector3*>(data + member.offsets[i]);
           mGl.Uniform3f(member.locations[i], value.x, value.y, value.z);
           break;
         }
         case Property::VECTOR2:
         {
-          auto value = *Dali::AssumeAlignedCast<const Dali::Vector2*>(data + member.offsets[i]);
+          auto value = *reinterpret_cast<const Dali::Vector2*>(data + member.offsets[i]);
           mGl.Uniform2f(member.locations[i], value.x, value.y);
           break;
         }
         case Property::FLOAT:
         {
-          auto value = *Dali::AssumeAlignedCast<const float*>(data + member.offsets[i]);
+          auto value = *reinterpret_cast<const float*>(data + member.offsets[i]);
           mGl.Uniform1f(member.locations[i], value);
           break;
         }
         case Property::INTEGER:
         {
-          auto ptr   = Dali::AssumeAlignedCast<const GLint*>(data + member.offsets[i]);
+          auto ptr   = reinterpret_cast<const GLint*>(data + member.offsets[i]);
           auto value = *ptr;
           mGl.Uniform1i(member.locations[i], value);
           break;
         }
         case Property::MATRIX:
         {
-          auto value = Dali::AssumeAlignedCast<const float*>(data + member.offsets[i]);
+          auto value = reinterpret_cast<const float*>(data + member.offsets[i]);
           mGl.UniformMatrix4fv(member.locations[i], 1, GL_FALSE, value);
           break;
         }
         case Property::MATRIX3:
         {
-          auto value = Dali::AssumeAlignedCast<const float*>(data + member.offsets[i]);
+          auto value = reinterpret_cast<const float*>(data + member.offsets[i]);
           mGl.UniformMatrix3fv(member.locations[i], 1, GL_FALSE, value);
           break;
         }

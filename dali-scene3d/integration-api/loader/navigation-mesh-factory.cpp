@@ -20,7 +20,6 @@
 // EXTERNAL INCLUDES
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/string-utils.h>
-#include <dali/public-api/common/type-traits.h>
 
 // INTERNAL INCLUDES
 #include <dali-scene3d/internal/algorithm/navigation-mesh-impl.h>
@@ -105,9 +104,9 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromBuffer(con
     return {};
   }
 
-  const auto*  data     = buffer.Data() + header.dataOffset;
-  const size_t size     = buffer.Size() - header.dataOffset;
-  const auto   hasTable = [&](uint32_t offset, uint32_t count, size_t elementSize, size_t alignment)
+  const auto*  data = buffer.Data() + header.dataOffset;
+  const size_t size = buffer.Size() - header.dataOffset;
+  const auto hasTable = [&](uint32_t offset, uint32_t count, size_t elementSize, size_t alignment)
   {
     return offset <= size && count <= (size - offset) / elementSize &&
            (static_cast<size_t>(header.dataOffset) + offset) % alignment == 0u;
@@ -174,7 +173,7 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFace
   auto header = Internal::Algorithm::NavigationMeshHeader_V10();
 
   // create header
-  header.checksum = *Dali::AssumeAlignedCast<const uint32_t*>("NAVM");
+  header.checksum = *reinterpret_cast<const uint32_t*>("NAVM");
   header.version  = 0; // latest version
 
   // Copy given vertices
@@ -255,7 +254,7 @@ UniquePtr<Algorithm::NavigationMesh> NavigationMeshFactory::CreateFromVertexFace
                               reinterpret_cast<uint8_t*>(&header),
                               reinterpret_cast<uint8_t*>(&header) + sizeof(Internal::Algorithm::NavigationMeshHeader_V10));
 
-  auto& h = *Dali::AssumeAlignedCast<decltype(header)*>(navigationMeshBinary.Data());
+  auto& h = *reinterpret_cast<decltype(header)*>(navigationMeshBinary.Data());
 
   h.dataOffset       = sizeof(header);
   h.edgeCount        = meshEdges.size();

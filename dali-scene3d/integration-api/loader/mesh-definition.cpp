@@ -24,7 +24,6 @@
 #include <dali/integration-api/string-utils.h>
 #include <dali/integration-api/texture-integ.h>
 #include <dali/public-api/common/dali-utility.h>
-#include <dali/public-api/common/type-traits.h>
 #include <dali/public-api/images/pixel-buffer.h>
 #include <dali/public-api/math/compile-time-math.h>
 
@@ -32,8 +31,8 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
-#include <limits>
 #include <locale>
+#include <limits>
 #include <type_traits>
 
 using Dali::Integration::ToDaliString;
@@ -149,7 +148,7 @@ bool ReadValues(const std::vector<uint8_t>& valuesBuffer, const std::vector<uint
     return false;
   }
 
-  const T* const indicesPtr  = Dali::AssumeAlignedCast<const T*>(indicesBuffer.data());
+  const T* const indicesPtr = reinterpret_cast<const T*>(indicesBuffer.data());
   const size_t   targetCount = targetSize / elementSize;
   for(uint32_t index = 0u; index < count; ++index)
   {
@@ -240,8 +239,8 @@ bool ReadAccessor(const MeshDefinition::Accessor& accessor, std::istream& source
         if(sparseIndices)
         {
           // convert 16-bit indices into 32-bit
-          std::transform(Dali::AssumeAlignedCast<uint16_t*>(indicesBuffer.data()),
-                         Dali::AssumeAlignedCast<uint16_t*>(indicesBuffer.data()) + accessor.mSparse->mCount,
+          std::transform(reinterpret_cast<uint16_t*>(indicesBuffer.data()),
+                         reinterpret_cast<uint16_t*>(indicesBuffer.data()) + accessor.mSparse->mCount,
                          sparseIndices->begin(),
                          [](const uint16_t& value)
           {
@@ -299,11 +298,11 @@ void ReadVectorAccessor(const MeshDefinition::Accessor& accessor, std::istream& 
   {
     static_assert(sizeof(T) < 4, "T is only expected to be uint8_t or uint16_t.");
 
-    auto       floats = Dali::AssumeAlignedCast<float*>(buffer.data());
+    auto       floats = reinterpret_cast<float*>(buffer.data());
     const auto end    = inBuffer + inBufferSize;
     while(inBuffer != end)
     {
-      const auto value = *Dali::AssumeAlignedCast<T*>(inBuffer);
+      const auto value = *reinterpret_cast<T*>(inBuffer);
       *floats          = (needsNormalize) ? static_cast<float>(value) / static_cast<float>((1 << (sizeof(T) * 8)) - 1) : static_cast<float>(value);
 
       inBuffer += sizeof(T);
@@ -357,10 +356,10 @@ bool GenerateNormals(MeshDefinition::RawData& raw)
     return false;
   }
 
-  auto* positions = Dali::AssumeAlignedCast<const Vector3*>(attribs[0].mData.Data());
+  auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
 
   Dali::Vector<uint8_t> buffer(attribs[0].mNumElements * sizeof(Vector3));
-  auto                  normals = Dali::AssumeAlignedCast<Vector3*>(buffer.Data());
+  auto                  normals = reinterpret_cast<Vector3*>(buffer.Data());
 
   for(uint32_t i = 0; i < numIndices; i += 3)
   {
@@ -369,7 +368,7 @@ bool GenerateNormals(MeshDefinition::RawData& raw)
     {
       return false;
     }
-    Vector3 pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
+    Vector3   pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
 
     Vector3 a = pos[1] - pos[0];
     Vector3 b = pos[2] - pos[0];
@@ -417,7 +416,7 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
   }
 
   Dali::Vector<uint8_t> buffer(attribs[0].mNumElements * sizeof(T));
-  auto                  tangents = Dali::AssumeAlignedCast<T*>(buffer.Data());
+  auto                  tangents = reinterpret_cast<T*>(buffer.Data());
 
   if constexpr(hasUvs)
   {
@@ -429,8 +428,8 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
       return false;
     }
 
-    auto* positions = Dali::AssumeAlignedCast<const Vector3*>(attribs[0].mData.Data());
-    auto* uvs       = Dali::AssumeAlignedCast<const Vector2*>(attribs[2].mData.Data());
+    auto* positions = reinterpret_cast<const Vector3*>(attribs[0].mData.Data());
+    auto* uvs       = reinterpret_cast<const Vector2*>(attribs[2].mData.Data());
 
     for(uint32_t i = 0; i < numIndices; i += 3)
     {
@@ -439,8 +438,8 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
       {
         return false;
       }
-      Vector3 pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
-      Vector2 uv[]{uvs[indices[0]], uvs[indices[1]], uvs[indices[2]]};
+      Vector3   pos[]{positions[indices[0]], positions[indices[1]], positions[indices[2]]};
+      Vector2   uv[]{uvs[indices[0]], uvs[indices[1]], uvs[indices[2]]};
 
       float x0 = pos[1].x - pos[0].x;
       float y0 = pos[1].y - pos[0].y;
@@ -465,7 +464,7 @@ bool GenerateTangents(MeshDefinition::RawData& raw)
     }
   }
 
-  auto* normals = Dali::AssumeAlignedCast<const Vector3*>(attribs[1].mData.Data());
+  auto* normals = reinterpret_cast<const Vector3*>(attribs[1].mData.Data());
   auto  iEnd    = normals + attribs[1].mNumElements;
   while(normals != iEnd)
   {
@@ -536,7 +535,7 @@ void DequantizeData(Dali::Vector<uint8_t>& buffer, float* dequantizedValues, uin
 {
   // see https://github.com/KhronosGroup/glTF/tree/master/extensions/2.0/Khronos/KHR_mesh_quantization#encoding-quantized-data
 
-  T* values = Dali::AssumeAlignedCast<T*>(buffer.Data());
+  T* values = reinterpret_cast<T*>(buffer.Data());
 
   for(uint32_t i = 0; i < numValues; ++i)
   {
@@ -552,7 +551,7 @@ void GetDequantizedData(Dali::Vector<uint8_t>& buffer, uint32_t numComponents, u
   bool dequantized = false;
 
   Dali::Vector<uint8_t> dequantizedBuffer(count * numComponents * sizeof(float));
-  float*                dequantizedValues = Dali::AssumeAlignedCast<float*>(dequantizedBuffer.Data());
+  float*                dequantizedValues = reinterpret_cast<float*>(dequantizedBuffer.Data());
 
   if(MaskMatch(flags, MeshDefinition::Flags::S8_POSITION) || MaskMatch(flags, MeshDefinition::Flags::S8_NORMAL) || MaskMatch(flags, MeshDefinition::Flags::S8_TANGENT) || MaskMatch(flags, MeshDefinition::Flags::S8_TEXCOORD))
   {
@@ -619,7 +618,7 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
 {
   uint32_t geometryBufferIndex = 0u;
   float    maxDistanceSquared  = 0.f;
-  Vector3* geometryBufferV3    = Dali::AssumeAlignedCast<Vector3*>(geometryBuffer);
+  Vector3* geometryBufferV3    = reinterpret_cast<Vector3*>(geometryBuffer);
   for(auto& blendShape : blendShapes)
   {
     if(blendShape.deltas.IsDefined())
@@ -661,11 +660,11 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.deltas.mBlob.mMin, blendShape.deltas.mBlob.mMax, blendShape.mFlags & MeshDefinition::POSITIONS_MASK);
         }
 
-        blendShape.deltas.mBlob.ApplyMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+        blendShape.deltas.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh.
         // Find the max distance to normalize the deltas.
-        const auto* const deltasBuffer = Dali::AssumeAlignedCast<const Vector3*>(buffer.Data());
+        const auto* const deltasBuffer = reinterpret_cast<const Vector3* const>(buffer.Data());
 
         auto ProcessVertex = [&geometryBufferV3, &deltasBuffer, &maxDistanceSquared](uint32_t vertexIndex, uint32_t deltaIndex)
         {
@@ -734,10 +733,10 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.normals.mBlob.mMin, blendShape.normals.mBlob.mMax, blendShape.mFlags & MeshDefinition::NORMALS_MASK);
         }
 
-        blendShape.normals.mBlob.ApplyMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+        blendShape.normals.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh, and translate to make all values positive.
-        const Vector3* const deltasBuffer  = Dali::AssumeAlignedCast<const Vector3*>(buffer.Data());
+        const Vector3* const deltasBuffer  = reinterpret_cast<const Vector3* const>(buffer.Data());
         auto                 ProcessVertex = [&geometryBufferV3, &deltasBuffer](uint32_t vertexIndex, uint32_t deltaIndex)
         {
           Vector3& delta = geometryBufferV3[vertexIndex] = deltasBuffer[deltaIndex];
@@ -809,10 +808,10 @@ void CalculateGltf2BlendShapes(uint8_t* geometryBuffer, Dali::Vector<MeshDefinit
           GetDequantizedMinMax(blendShape.tangents.mBlob.mMin, blendShape.tangents.mBlob.mMax, blendShape.mFlags & MeshDefinition::TANGENTS_MASK);
         }
 
-        blendShape.tangents.mBlob.ApplyMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+        blendShape.tangents.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
         // Calculate the difference with the original mesh, and translate to make all values positive.
-        const Vector3* const deltasBuffer  = Dali::AssumeAlignedCast<const Vector3*>(buffer.Data());
+        const Vector3* const deltasBuffer  = reinterpret_cast<const Vector3* const>(buffer.Data());
         auto                 ProcessVertex = [&geometryBufferV3, &deltasBuffer](uint32_t vertexIndex, uint32_t deltaIndex)
         {
           Vector3& delta = geometryBufferV3[vertexIndex] = deltasBuffer[deltaIndex];
@@ -1036,11 +1035,11 @@ uint32_t LoadPositions(LoadAccessorInputs positionsInput, bool hasBlendShape)
 
     if(positionsInput.accessor.mBlob.mMin.Size() != 3u || positionsInput.accessor.mBlob.mMax.Size() != 3u)
     {
-      positionsInput.accessor.mBlob.ComputeMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()));
+      positionsInput.accessor.mBlob.ComputeMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()));
     }
     else
     {
-      positionsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+      positionsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
     }
 
     if(hasBlendShape)
@@ -1100,7 +1099,7 @@ bool LoadNormals(LoadAccessorInputs normalsInput, bool isTriangles, uint32_t pos
       GetDequantizedMinMax(normalsInput.accessor.mBlob.mMin, normalsInput.accessor.mBlob.mMax, normalsInput.flags & MeshDefinition::FlagMasks::NORMALS_MASK);
     }
 
-    normalsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+    normalsInput.accessor.mBlob.ApplyMinMax(3u, numVector3, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
     normalsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aNormal", Property::VECTOR3, numVector3, std::move(buffer)});
   }
@@ -1168,7 +1167,7 @@ void LoadTextureCoordinates(LoadAccessorListInputs textureCoordinatesInput)
 
     if(MaskMatch(textureCoordinatesInput.flags, MeshDefinition::Flags::FLIP_UVS_VERTICAL))
     {
-      auto uv    = Dali::AssumeAlignedCast<Vector2*>(buffer.Data());
+      auto uv    = reinterpret_cast<Vector2*>(buffer.Data());
       auto uvEnd = uv + uvCount;
       while(uv != uvEnd)
       {
@@ -1182,7 +1181,7 @@ void LoadTextureCoordinates(LoadAccessorListInputs textureCoordinatesInput)
       GetDequantizedMinMax(texCoords.mBlob.mMin, texCoords.mBlob.mMax, textureCoordinatesInput.flags & MeshDefinition::FlagMasks::TEXCOORDS_MASK);
     }
 
-    texCoords.mBlob.ApplyMinMax(2u, static_cast<uint32_t>(uvCount), Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+    texCoords.mBlob.ApplyMinMax(2u, static_cast<uint32_t>(uvCount), reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
     textureCoordinatesInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aTexCoord", Property::VECTOR2, static_cast<uint32_t>(uvCount), std::move(buffer)});
   }
 }
@@ -1236,7 +1235,7 @@ void LoadTangents(LoadAccessorInputs tangentsInput, bool hasNormals, bool hasUvs
       GetDequantizedMinMax(tangentsInput.accessor.mBlob.mMin, tangentsInput.accessor.mBlob.mMax, tangentsInput.flags & MeshDefinition::FlagMasks::TANGENTS_MASK);
     }
 
-    tangentsInput.accessor.mBlob.ApplyMinMax(componentCount, numTangents, Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+    tangentsInput.accessor.mBlob.ApplyMinMax(componentCount, numTangents, reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
     tangentsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aTangent", tangentType, static_cast<uint32_t>(numTangents), std::move(buffer)});
   }
@@ -1295,7 +1294,7 @@ void LoadColors(LoadAccessorListInputs colorsInput)
         ExceptionFlinger(ASSERT_LOCATION) << "Failed to read colors from '" << path << "'.";
       }
       colorsInput.accessors[0].mBlob.ApplyMinMax(propertySize / sizeof(float), bufferSize / propertySize,
-                                                 Dali::AssumeAlignedCast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
+                                               reinterpret_cast<float*>(buffer.Data()), buffer.Size() / sizeof(float));
 
       colorsInput.rawData.mAttribs.PushBack(MeshDefinition::RawData::Attrib{"aVertexColor", propertyType, static_cast<uint32_t>(bufferSize / propertySize), std::move(buffer)});
     }
@@ -1303,7 +1302,7 @@ void LoadColors(LoadAccessorListInputs colorsInput)
   else if(!colorsInput.rawData.mAttribs.Empty())
   {
     Dali::Vector<uint8_t> buffer(colorsInput.rawData.mAttribs[0].mNumElements * sizeof(Vector4));
-    auto                  colors = Dali::AssumeAlignedCast<Vector4*>(buffer.Data());
+    auto                  colors = reinterpret_cast<Vector4*>(buffer.Data());
 
     for(uint32_t i = 0; i < colorsInput.rawData.mAttribs[0].mNumElements; i++)
     {
@@ -1659,7 +1658,7 @@ MeshGeometry MeshDefinition::Load(RawData&& raw) const
       if(MaskMatch(mFlags, U32_INDICES))
       {
         // TODO : We can only store indeces as uint16_type. Send Dali::Geometry that we use it as uint32_t actual.
-        meshGeometry.geometry.SetIndexBuffer(Dali::AssumeAlignedCast<const uint32_t*>(raw.mIndices.Data()), raw.mIndices.Size() / 2);
+        meshGeometry.geometry.SetIndexBuffer(reinterpret_cast<const uint32_t*>(raw.mIndices.Data()), raw.mIndices.Size() / 2);
       }
       else
       {
