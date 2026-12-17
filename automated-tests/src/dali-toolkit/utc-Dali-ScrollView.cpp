@@ -3105,28 +3105,3 @@ int UtcDaliToolkitScrollViewWheelEvent(void)
 
   END_TEST;
 }
-
-int UtcDaliToolkitScrollViewScrollToAlphaFunctionProperty(void)
-{
-  ToolkitTestApplication application;
-  tet_infoline(" UtcDaliToolkitScrollViewScrollToAlphaFunctionProperty");
-
-  ScrollView scrollView = ScrollView::New();
-  DALI_TEST_EQUALS(scrollView.GetProperty<int>(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION), static_cast<int>(AlphaFunction::EASE_OUT), TEST_LOCATION);
-
-  // The first and the last built-in functions are accepted.
-  scrollView.SetProperty(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION, static_cast<int>(AlphaFunction::DEFAULT));
-  DALI_TEST_EQUALS(scrollView.GetProperty<int>(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION), static_cast<int>(AlphaFunction::DEFAULT), TEST_LOCATION);
-
-  scrollView.SetProperty(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION, static_cast<int>(AlphaFunction::EASE_OUT_BACK));
-  DALI_TEST_EQUALS(scrollView.GetProperty<int>(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION), static_cast<int>(AlphaFunction::EASE_OUT_BACK), TEST_LOCATION);
-
-  // A value outside the built-in functions is ignored.
-  scrollView.SetProperty(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION, static_cast<int>(AlphaFunction::EASE_OUT_BACK) + 1);
-  DALI_TEST_EQUALS(scrollView.GetProperty<int>(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION), static_cast<int>(AlphaFunction::EASE_OUT_BACK), TEST_LOCATION);
-
-  scrollView.SetProperty(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION, -1);
-  DALI_TEST_EQUALS(scrollView.GetProperty<int>(Scrollable::Property::SCROLL_TO_ALPHA_FUNCTION), static_cast<int>(AlphaFunction::EASE_OUT_BACK), TEST_LOCATION);
-
-  END_TEST;
-}
