@@ -193,21 +193,24 @@ int UtcDaliLoadFacialAnimationLoadFirstFrameData(void)
         "name": "GEO_1",
         "fullName": "Facial_Blendshape_Animation:GEO_1",
         "blendShapeVersion": "3.0",
-        "morphtarget": 1,
+        "morphtarget": 2,
         "morphname": [
-          "EyeBlink_Left"
+          "EyeBlink_Left",
+          "EyeBlink_Right"
         ],
         "key": [
           [
-            0.5
+            0.5,
+            0.25
           ],
           [
-            1.0
+            1.0,
+            0.75
           ]
         ]
       }
     ],
-    "shapesAmount": 1,
+    "shapesAmount": 2,
     "time": [
       50,
       100
@@ -217,20 +220,34 @@ int UtcDaliLoadFacialAnimationLoadFirstFrameData(void)
   )";
   AnimationDefinition animDef = LoadFacialAnimationFromBuffer(reinterpret_cast<uint8_t*>(rawData.data()), static_cast<int>(rawData.length()));
 
-  DALI_TEST_EQUALS(1u, animDef.GetPropertyCount(), TEST_LOCATION);
+  DALI_TEST_EQUALS(2u, animDef.GetPropertyCount(), TEST_LOCATION);
 
-  DALI_TEST_EQUAL(animDef.GetPropertyAt(0).mNodeName, "GEO_1");
-  DALI_TEST_EQUAL(animDef.GetPropertyAt(0).mPropertyName, "uBlendShapeWeight[0]");
+  const float firstValues[]{0.5f, 0.25f};
+  const float lastValues[]{1.0f, 0.75f};
+  for(uint32_t morphTargetIndex = 0u; morphTargetIndex < 2u; ++morphTargetIndex)
+  {
+    const auto& property = animDef.GetPropertyAt(morphTargetIndex);
+    DALI_TEST_EQUAL(property.mNodeName, "GEO_1");
+    DALI_TEST_EQUAL(property.mPropertyName, morphTargetIndex == 0u ? "uBlendShapeWeight[0]" : "uBlendShapeWeight[1]");
 
-  // Let we ensure 0'th keyframe progress is 0.0f.
-  auto keyFrames = animDef.GetPropertyAt(0).mKeyFrames;
-  DALI_TEST_EQUAL(keyFrames.GetType(), Property::Type::FLOAT);
-  DALI_TEST_EQUALS(Dali::DevelKeyFrames::GetKeyFrameCount(keyFrames), 3, TEST_LOCATION);
+    auto keyFrames = property.mKeyFrames;
+    DALI_TEST_EQUAL(keyFrames.GetType(), Property::Type::FLOAT);
+    DALI_TEST_EQUALS(Dali::DevelKeyFrames::GetKeyFrameCount(keyFrames), 3u, TEST_LOCATION);
 
-  float           progress = -1.0f;
-  Property::Value value    = Property::Value(10.0f);
-  Dali::DevelKeyFrames::GetKeyFrame(keyFrames, 0u, progress, value);
-  DALI_TEST_EQUALS(progress, 0.0f, TEST_LOCATION);
+    float           progress = -1.0f;
+    Property::Value value;
+    Dali::DevelKeyFrames::GetKeyFrame(keyFrames, 0u, progress, value);
+    DALI_TEST_EQUALS(progress, 0.0f, TEST_LOCATION);
+    DALI_TEST_EQUALS(value.Get<float>(), firstValues[morphTargetIndex], TEST_LOCATION);
+
+    Dali::DevelKeyFrames::GetKeyFrame(keyFrames, 1u, progress, value);
+    DALI_TEST_EQUALS(progress, 0.5f, TEST_LOCATION);
+    DALI_TEST_EQUALS(value.Get<float>(), firstValues[morphTargetIndex], TEST_LOCATION);
+
+    Dali::DevelKeyFrames::GetKeyFrame(keyFrames, 2u, progress, value);
+    DALI_TEST_EQUALS(progress, 1.0f, TEST_LOCATION);
+    DALI_TEST_EQUALS(value.Get<float>(), lastValues[morphTargetIndex], TEST_LOCATION);
+  }
 
   END_TEST;
 }

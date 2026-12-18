@@ -166,10 +166,10 @@ Dali::Scene3D::Loader::AnimationDefinition LoadFacialAnimationInternal(const jso
       animatedProperty.mPropertyName = Dali::Integration::ToDaliString(weightPropertyStream.str());
 
       animatedProperty.mKeyFrames = Dali::KeyFrames::New();
-      // Make initial progress value follow the first parameter, if their is nothing defined at 0'th duration.
+      // Use this morph target's first value before the first defined time.
       if(DALI_UNLIKELY(facialAnimation.mNumberOfFrames > 0 && facialAnimation.mTime[0] != 0))
       {
-        animatedProperty.mKeyFrames.Add(0.0f, blendShape.mKeys[0][0]);
+        animatedProperty.mKeyFrames.Add(0.0f, blendShape.mKeys[0][morphTargetIndex]);
       }
 
       for(uint32_t timeIndex = 0u; timeIndex < facialAnimation.mNumberOfFrames; ++timeIndex)
