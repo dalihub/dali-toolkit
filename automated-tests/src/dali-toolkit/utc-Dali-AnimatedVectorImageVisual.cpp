@@ -3202,11 +3202,23 @@ int UtcDaliAnimatedVectorImageVisualRefreshDynamicPropertyAction(void)
   // waits for it instead of polling and hoping it lands within a retry budget.
   DALI_TEST_EQUALS(Test::WaitForEventThreadTrigger(1), true, TEST_LOCATION);
 
+  // A pending playback frame can trigger the event thread before the refresh runs.
+  // (For example, PAUSE action can trigger event thread callback before the refresh runs.)
+  // Wait for the refresh call count to change instead of treating the first trigger as its completion.
+  uint32_t refreshCallCountAfter = Test::VectorAnimationRenderer::GetRefreshDynamicPropertyCallCount();
+  for(int attempt = 0; attempt < 20 && refreshCallCountAfter == refreshCallCountBefore; ++attempt)
+  {
+    if(Test::WaitForEventThreadTrigger(1, 0))
+    {
+      refreshCallCountAfter = Test::VectorAnimationRenderer::GetRefreshDynamicPropertyCallCount();
+    }
+  }
+
   // This is the behavior this test exists for: the resend flag set by the
   // REFRESH_DYNAMIC_PROPERTY action must reach VectorAnimationRenderer::RefreshDynamicProperty(),
   // separately from the ordinary Render() call, even though the animation is paused and the
   // frame number did not change.
-  DALI_TEST_EQUALS(Test::VectorAnimationRenderer::GetRefreshDynamicPropertyCallCount(), refreshCallCountBefore + 1, TEST_LOCATION);
+  DALI_TEST_EQUALS(refreshCallCountAfter, refreshCallCountBefore + 1, TEST_LOCATION);
 
   // The registered dynamic property callback should also have been re-invoked as a result.
   DALI_TEST_CHECK(gDynamicPropertyCallbackCountMap[1] > callbackCallCountBefore);
