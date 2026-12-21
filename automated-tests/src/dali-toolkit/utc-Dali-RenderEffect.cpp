@@ -24,6 +24,7 @@
 #include <dali/devel-api/actors/actor-devel.h>
 #include <dali/devel-api/actors/actor-enumerations-devel.h>
 #include <dali/devel-api/adaptor-framework/image-loading-devel.h>
+#include <dali/integration-api/events/touch-event-integ.h>
 #include <dali/integration-api/string-utils.h>
 
 #include <utility>
@@ -47,7 +48,79 @@ void CheckTaskFrameBufferSize(RenderTask task, uint32_t expectedWidth, uint32_t 
   DALI_TEST_EQUALS(texture.GetWidth(), expectedWidth, TEST_LOCATION);
   DALI_TEST_EQUALS(texture.GetHeight(), expectedHeight, TEST_LOCATION);
 }
+
+enum class ChildHitTestEffect
+{
+  GAUSSIAN_BLUR,
+  MASK,
+  OFFSCREEN_RENDERING
+};
+
+void CheckRenderEffectChildTouch(ChildHitTestEffect effect)
+{
+  ToolkitTestApplication application;
+  Control                owner = Control::New();
+  owner.SetProperty(Actor::Property::PARENT_ORIGIN, ParentOrigin::TOP_LEFT);
+  owner.SetProperty(Actor::Property::PIVOT, Pivot::TOP_LEFT);
+  owner.SetProperty(Actor::Property::SIZE, Vector2(200.0f, 200.0f));
+
+  Control child = Control::New();
+  child.SetProperty(Actor::Property::PARENT_ORIGIN, ParentOrigin::TOP_LEFT);
+  child.SetProperty(Actor::Property::PIVOT, Pivot::TOP_LEFT);
+  child.SetProperty(Actor::Property::SIZE, Vector2(100.0f, 100.0f));
+  owner.Add(child);
+  application.GetScene().Add(owner);
+
+  switch(effect)
+  {
+    case ChildHitTestEffect::GAUSSIAN_BLUR:
+      owner.SetRenderEffect(GaussianBlurEffect::New());
+      break;
+    case ChildHitTestEffect::MASK:
+      owner.SetRenderEffect(MaskEffect::New(Control::New()));
+      break;
+    case ChildHitTestEffect::OFFSCREEN_RENDERING:
+      owner.SetProperty(DevelControl::Property::OFFSCREEN_RENDERING, DevelControl::REFRESH_ALWAYS);
+      break;
+  }
+
+  bool              touched = false;
+  ConnectionTracker touchConnection;
+  child.TouchEventSignal().Connect(&touchConnection, [&](Actor actor, TouchEvent)
+  {
+    touched = actor == child;
+    return true;
+  });
+  application.SendNotification();
+  application.Render();
+
+  Dali::Integration::TouchEvent event;
+  Dali::Integration::Point      point;
+  point.SetState(PointState::DOWN);
+  point.SetScreenPosition(Vector2(20.0f, 20.0f));
+  event.AddPoint(point);
+  application.ProcessEvent(event);
+  DALI_TEST_CHECK(touched);
+}
 } // namespace
+
+int UtcDaliRenderEffectGaussianBlurChildHitTest(void)
+{
+  CheckRenderEffectChildTouch(ChildHitTestEffect::GAUSSIAN_BLUR);
+  END_TEST;
+}
+
+int UtcDaliRenderEffectMaskChildHitTest(void)
+{
+  CheckRenderEffectChildTouch(ChildHitTestEffect::MASK);
+  END_TEST;
+}
+
+int UtcDaliRenderEffectOffscreenChildHitTest(void)
+{
+  CheckRenderEffectChildTouch(ChildHitTestEffect::OFFSCREEN_RENDERING);
+  END_TEST;
+}
 
 int UtcDaliRenderEffectNewP(void)
 {

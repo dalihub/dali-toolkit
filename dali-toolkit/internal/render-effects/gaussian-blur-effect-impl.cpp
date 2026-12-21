@@ -690,7 +690,7 @@ void GaussianBlurEffectImpl::CreateRenderTasks(Dali::Integration::SceneHolder sc
   mHorizontalBlurTask = taskList.CreateTask();
   mHorizontalBlurTask.SetSourceActor(mHorizontalBlurActor);
   mHorizontalBlurTask.SetExclusive(true);
-  mHorizontalBlurTask.SetInputEnabled(true);
+  mHorizontalBlurTask.SetInputEnabled(false); ///< Input is handled by the source task's mapping actor.
   mHorizontalBlurTask.SetCameraActor(mRenderDownsampledCamera);
   mHorizontalBlurTask.SetFrameBuffer(mTemporaryFrameBuffer);
 
@@ -702,7 +702,7 @@ void GaussianBlurEffectImpl::CreateRenderTasks(Dali::Integration::SceneHolder sc
   mVerticalBlurTask = taskList.CreateTask();
   mVerticalBlurTask.SetSourceActor(mVerticalBlurActor);
   mVerticalBlurTask.SetExclusive(true);
-  mVerticalBlurTask.SetInputEnabled(true);
+  mVerticalBlurTask.SetInputEnabled(false); ///< Input is handled by the source task's mapping actor.
   mVerticalBlurTask.SetCameraActor(mRenderDownsampledCamera);
   mVerticalBlurTask.SetFrameBuffer(mBlurredOutputFrameBuffer);
 
