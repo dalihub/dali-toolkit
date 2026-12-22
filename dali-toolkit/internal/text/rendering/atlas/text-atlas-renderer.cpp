@@ -214,6 +214,11 @@ struct AtlasRenderer::Impl
                                  glyphBufferData,
                                  style.outline);
 
+        if(!glyphBufferData.buffer || glyphBufferData.width == 0u || glyphBufferData.height == 0u)
+        {
+          return; // No pixels to upload. Leave the atlas slot empty.
+        }
+
         uint32_t glyphBufferSize = glyphBufferData.width * glyphBufferData.height * Pixel::GetBytesPerPixel(glyphBufferData.format);
         // If glyph buffer data don't have ownership, Or if we need to decompress, create new memory and replace ownership.
         if(!glyphBufferData.isBufferOwned || glyphBufferData.compressionType != TextAbstraction::GlyphBufferData::CompressionType::NO_COMPRESSION)

@@ -19,6 +19,7 @@
 #include <dali-toolkit/internal/text/async-text/async-text-loader-impl.h>
 
 // EXTERNAL INCLUDES
+#include <dali/integration-api/adaptor-framework/locale-context.h>
 #include <dali/integration-api/debug.h>
 #include <dali/integration-api/pixel-data-integ.h>
 #include <dali/public-api/common/dali-utility.h>
@@ -107,7 +108,7 @@ AsyncTextLoader::AsyncTextLoader()
   mMetrics = Metrics::New(mModule.GetFontClient());
   mLayoutEngine.SetMetrics(mMetrics);
 
-  mLocale = TextAbstraction::GetLocaleFull();
+  mLocale = Integration::LocaleContext::GetLocaleName();
 }
 
 AsyncTextLoader::~AsyncTextLoader()

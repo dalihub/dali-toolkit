@@ -19,6 +19,7 @@
 
 // EXTERNAL INCLUDES
 #include <dali/devel-api/common/vector-wrapper.h>
+#include <dali/devel-api/text-abstraction/font-client.h>
 #include <dali/public-api/common/intrusive-ptr.h>
 #include <dali/public-api/object/base-object.h>
 #include <dali/public-api/signals/slot-delegate.h>
@@ -182,6 +183,7 @@ private:
   void OnLocaleChanged(std::string locale);
 
 private:
+  TextAbstraction::FontClient         mFontClient; ///< Keeps the singleton alive until its signal connection is released.
   Dali::Toolkit::AtlasManager         mAtlasManager;
   std::vector<FontGlyphRecord>        mFontGlyphRecords;
   Toolkit::AtlasGlyphManager::Metrics mMetrics;

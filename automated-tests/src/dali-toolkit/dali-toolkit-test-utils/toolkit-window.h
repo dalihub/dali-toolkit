@@ -20,6 +20,7 @@
 
 // EXTERNAL INCLUDES
 #include <dali/integration-api/scene.h>
+#include <dali/public-api/adaptor-framework/window-data.h>
 #include <dali/public-api/adaptor-framework/window-definitions.h>
 #include <dali/public-api/common/dali-string.h>
 #include <dali/public-api/math/int-pair.h>
@@ -85,6 +86,8 @@ public:
   void                                       Add(Dali::Actor actor);
   void                                       Remove(Dali::Actor actor);
   Dali::Layer                                GetRootLayer() const;
+  uint32_t                                   GetLayerCount() const;
+  Dali::Layer                                GetLayer(uint32_t depth) const;
   int32_t                                    GetNativeId() const;
   Dali::Layer                                GetOverlayLayer();
   void                                       SetBackgroundColor(const Vector4& color);
@@ -95,6 +98,29 @@ public:
   void                                       Hide();
   bool                                       IsVisible() const;
   bool                                       IsFocused() const;
+  void                                       SetAcceptFocus(bool accept);
+  bool                                       IsFocusAcceptable() const;
+  void                                       SetPreferredOrientation(WindowOrientation orientation);
+  WindowOrientation                          GetPreferredOrientation();
+  WindowOrientation                          GetCurrentOrientation();
+  bool                                       IsOrientationChanging() const;
+  void                                       SetType(WindowType type);
+  WindowType                                 GetType() const;
+  void                                       EnableFloatingMode(bool enable);
+  bool                                       IsFloatingModeEnabled() const;
+  void                                       SetAlwaysOnTop(bool alwaysOnTop);
+  bool                                       IsAlwaysOnTop() const;
+  void                                       SetOpaqueState(bool opaque);
+  bool                                       IsOpaqueState() const;
+  void                                       SetPartialUpdateEnabled(bool enabled);
+  bool                                       IsPartialUpdateEnabled() const;
+  void                                       SetFrontBufferRenderingEnabled(bool enable);
+  bool                                       IsFrontBufferRenderingEnabled() const;
+  void                                       EnableScreenReaderAutoRead(bool enable);
+  bool                                       IsScreenReaderAutoReadEnabled() const;
+  void                                       SetScreen(const Dali::String& screenName);
+  Dali::String                               GetScreen() const;
+  Int32Pair                                  GetScreenSize() const;
   FocusChangedSignalType&                    FocusChangedSignal();
   ResizedSignalType&                         ResizedSignal();
   MovedSignalType&                           MovedSignal();

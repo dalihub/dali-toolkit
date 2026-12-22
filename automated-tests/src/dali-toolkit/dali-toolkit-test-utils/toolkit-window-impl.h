@@ -20,6 +20,7 @@
 
 // EXTERNAL INCLUDES
 #include <dali/integration-api/adaptor-framework/scene-holder.h>
+#include <dali/public-api/adaptor-framework/window-data.h>
 #include <dali/public-api/adaptor-framework/window-definitions.h>
 #include <dali/public-api/signals/slot-delegate.h>
 #include <memory>
@@ -46,10 +47,34 @@ public:
   virtual ~Window() = default;
   static Window* New(const PositionSize& positionSize, const String& name, const String& className, bool isTransparent);
 
-  PositionSize GetPositionSize() const;
-  std::string  GetNativeResourceId() const;
-  WindowType   GetType() const;
-  void         KeepRendering(float durationSeconds);
+  PositionSize      GetPositionSize() const;
+  std::string       GetNativeResourceId() const;
+  WindowType        GetType() const;
+  void              SetType(WindowType type);
+  uint32_t          GetLayerCount() const;
+  Dali::Layer       GetLayer(uint32_t depth) const;
+  void              SetAcceptFocus(bool accept);
+  bool              IsFocusAcceptable() const;
+  void              SetPreferredOrientation(WindowOrientation orientation);
+  WindowOrientation GetPreferredOrientation() const;
+  WindowOrientation GetCurrentOrientation() const;
+  bool              IsOrientationChanging() const;
+  void              EnableFloatingMode(bool enable);
+  bool              IsFloatingModeEnabled() const;
+  void              SetAlwaysOnTop(bool alwaysOnTop);
+  bool              IsAlwaysOnTop() const;
+  void              SetOpaqueState(bool opaque);
+  bool              IsOpaqueState() const;
+  void              SetPartialUpdateEnabled(bool enabled);
+  bool              IsPartialUpdateEnabled() const;
+  void              SetFrontBufferRenderingEnabled(bool enable);
+  bool              IsFrontBufferRenderingEnabled() const;
+  void              EnableScreenReaderAutoRead(bool enable);
+  bool              IsScreenReaderAutoReadEnabled() const;
+  void              SetScreen(const Dali::String& screenName);
+  Dali::String      GetScreen() const;
+  Int32Pair         GetScreenSize() const;
+  void              KeepRendering(float durationSeconds);
 
   void SetPositionSize(PositionSize positionSize);
 
@@ -91,6 +116,16 @@ public:
   unsigned int                                                         mAuxiliaryHintId{0u};
   Dali::String                                                         mAuxiliaryHintName;
   Dali::String                                                         mAuxiliaryHintValue;
+  Dali::String                                                         mScreenName;
+  WindowOrientation                                                    mPreferredOrientation{WindowOrientation::NO_ORIENTATION_PREFERENCE};
+  WindowType                                                           mWindowType{WindowType::NORMAL};
+  bool                                                                 mAcceptFocus{true};
+  bool                                                                 mFloatingMode{false};
+  bool                                                                 mAlwaysOnTop{false};
+  bool                                                                 mOpaque{false};
+  bool                                                                 mPartialUpdateEnabled{true};
+  bool                                                                 mFrontBufferRenderingEnabled{false};
+  bool                                                                 mScreenReaderAutoRead{false};
 };
 
 } // namespace Adaptor
