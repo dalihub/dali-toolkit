@@ -927,6 +927,17 @@ FontMetrics::FontMetrics()
 }
 
 GlyphInfo::GlyphInfo()
+: fontId(0u),
+  index(0u),
+  width(0.0f),
+  height(0.0f),
+  xBearing(0.0f),
+  yBearing(0.0f),
+  advance(0.0f),
+  scaleFactor(0.0f),
+  isItalicRequired(false),
+  isBoldRequired(false),
+  isShaped(false)
 {
 }
 
