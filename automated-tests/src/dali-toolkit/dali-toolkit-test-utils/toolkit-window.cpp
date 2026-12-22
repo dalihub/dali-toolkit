@@ -162,9 +162,130 @@ void Window::EmitFramePresented()
   }
 }
 
+void Window::SetAcceptFocus(bool accept)
+{
+  mAcceptFocus = accept;
+}
+
+bool Window::IsFocusAcceptable() const
+{
+  return mAcceptFocus;
+}
+
+void Window::SetPreferredOrientation(WindowOrientation orientation)
+{
+  mPreferredOrientation = orientation;
+}
+
+WindowOrientation Window::GetPreferredOrientation() const
+{
+  return mPreferredOrientation;
+}
+
+WindowOrientation Window::GetCurrentOrientation() const
+{
+  return static_cast<WindowOrientation>(mRotationAngle);
+}
+
+bool Window::IsOrientationChanging() const
+{
+  return false;
+}
+
+void Window::SetType(WindowType type)
+{
+  mWindowType = type;
+}
+
+void Window::EnableFloatingMode(bool enable)
+{
+  mFloatingMode = enable;
+}
+
+bool Window::IsFloatingModeEnabled() const
+{
+  return mFloatingMode;
+}
+
+void Window::SetAlwaysOnTop(bool alwaysOnTop)
+{
+  mAlwaysOnTop = alwaysOnTop;
+}
+
+bool Window::IsAlwaysOnTop() const
+{
+  return mAlwaysOnTop;
+}
+
+void Window::SetOpaqueState(bool opaque)
+{
+  mOpaque = opaque;
+}
+
+bool Window::IsOpaqueState() const
+{
+  return mOpaque;
+}
+
+void Window::SetPartialUpdateEnabled(bool enabled)
+{
+  mPartialUpdateEnabled = enabled;
+}
+
+bool Window::IsPartialUpdateEnabled() const
+{
+  return mPartialUpdateEnabled;
+}
+
+void Window::SetFrontBufferRenderingEnabled(bool enable)
+{
+  mFrontBufferRenderingEnabled = enable;
+}
+
+bool Window::IsFrontBufferRenderingEnabled() const
+{
+  return mFrontBufferRenderingEnabled;
+}
+
+void Window::EnableScreenReaderAutoRead(bool enable)
+{
+  mScreenReaderAutoRead = enable;
+}
+
+bool Window::IsScreenReaderAutoReadEnabled() const
+{
+  return mScreenReaderAutoRead;
+}
+
+void Window::SetScreen(const Dali::String& screenName)
+{
+  mScreenName = screenName;
+}
+
+Dali::String Window::GetScreen() const
+{
+  return mScreenName;
+}
+
+uint32_t Window::GetLayerCount() const
+{
+  return mScene.GetLayerCount();
+}
+
+Dali::Layer Window::GetLayer(uint32_t depth) const
+{
+  return mScene.GetLayer(depth);
+}
+
+Int32Pair Window::GetScreenSize() const
+{
+  const PositionSize positionSize = GetPositionSize();
+  return Int32Pair(positionSize.width, positionSize.height);
+}
+
 WindowType Window::GetType() const
 {
-  return WindowType::NORMAL;
+  return mWindowType;
 }
 
 void Window::KeepRendering(float durationSeconds)
@@ -345,6 +466,131 @@ bool Window::IsVisible() const
 bool Window::IsFocused() const
 {
   return GetImplementation(*this).mFocused;
+}
+
+void Window::SetAcceptFocus(bool accept)
+{
+  GetImplementation(*this).SetAcceptFocus(accept);
+}
+
+bool Window::IsFocusAcceptable() const
+{
+  return GetImplementation(*this).IsFocusAcceptable();
+}
+
+void Window::SetPreferredOrientation(WindowOrientation orientation)
+{
+  GetImplementation(*this).SetPreferredOrientation(orientation);
+}
+
+WindowOrientation Window::GetPreferredOrientation()
+{
+  return GetImplementation(*this).GetPreferredOrientation();
+}
+
+WindowOrientation Window::GetCurrentOrientation()
+{
+  return GetImplementation(*this).GetCurrentOrientation();
+}
+
+bool Window::IsOrientationChanging() const
+{
+  return GetImplementation(*this).IsOrientationChanging();
+}
+
+void Window::SetType(WindowType type)
+{
+  GetImplementation(*this).SetType(type);
+}
+
+void Window::EnableFloatingMode(bool enable)
+{
+  GetImplementation(*this).EnableFloatingMode(enable);
+}
+
+bool Window::IsFloatingModeEnabled() const
+{
+  return GetImplementation(*this).IsFloatingModeEnabled();
+}
+
+void Window::SetAlwaysOnTop(bool alwaysOnTop)
+{
+  GetImplementation(*this).SetAlwaysOnTop(alwaysOnTop);
+}
+
+bool Window::IsAlwaysOnTop() const
+{
+  return GetImplementation(*this).IsAlwaysOnTop();
+}
+
+void Window::SetOpaqueState(bool opaque)
+{
+  GetImplementation(*this).SetOpaqueState(opaque);
+}
+
+bool Window::IsOpaqueState() const
+{
+  return GetImplementation(*this).IsOpaqueState();
+}
+
+void Window::SetPartialUpdateEnabled(bool enabled)
+{
+  GetImplementation(*this).SetPartialUpdateEnabled(enabled);
+}
+
+bool Window::IsPartialUpdateEnabled() const
+{
+  return GetImplementation(*this).IsPartialUpdateEnabled();
+}
+
+void Window::SetFrontBufferRenderingEnabled(bool enable)
+{
+  GetImplementation(*this).SetFrontBufferRenderingEnabled(enable);
+}
+
+bool Window::IsFrontBufferRenderingEnabled() const
+{
+  return GetImplementation(*this).IsFrontBufferRenderingEnabled();
+}
+
+void Window::EnableScreenReaderAutoRead(bool enable)
+{
+  GetImplementation(*this).EnableScreenReaderAutoRead(enable);
+}
+
+bool Window::IsScreenReaderAutoReadEnabled() const
+{
+  return GetImplementation(*this).IsScreenReaderAutoReadEnabled();
+}
+
+void Window::SetScreen(const Dali::String& screenName)
+{
+  GetImplementation(*this).SetScreen(screenName);
+}
+
+Dali::String Window::GetScreen() const
+{
+  return GetImplementation(*this).GetScreen();
+}
+
+uint32_t Window::GetLayerCount() const
+{
+  return GetImplementation(*this).GetLayerCount();
+}
+
+Dali::Layer Window::GetLayer(uint32_t depth) const
+{
+  return GetImplementation(*this).GetLayer(depth);
+}
+
+Int32Pair Window::GetScreenSize() const
+{
+  return GetImplementation(*this).GetScreenSize();
+}
+
+WindowType Window::GetType() const
+{
+  return GetImplementation(*this).GetType();
 }
 
 FocusChangedSignalType& Window::FocusChangedSignal()
