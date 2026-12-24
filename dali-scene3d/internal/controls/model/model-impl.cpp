@@ -493,7 +493,7 @@ Dali::Animation Model::GetAnimation(uint32_t index) const
   Dali::Animation animation;
   if(mAnimations.size() > index)
   {
-    animation = mAnimations[index].second;
+    animation = mAnimations[index].animation;
   }
   return animation;
 }
@@ -505,14 +505,39 @@ Dali::Animation Model::GetAnimation(const std::string& name) const
   {
     for(auto&& animationData : mAnimations)
     {
-      if(animationData.first == name)
+      if(animationData.name == name)
       {
-        animation = animationData.second;
+        animation = animationData.animation;
         break;
       }
     }
   }
   return animation;
+}
+
+Scene3D::MotionData Model::GetMotionData(uint32_t index) const
+{
+  if(index < mAnimations.size())
+  {
+    const Scene3D::MotionData& motionData = mAnimations[index].motionData;
+    return motionData ? motionData.Clone() : Scene3D::MotionData();
+  }
+  return Scene3D::MotionData();
+}
+
+Scene3D::MotionData Model::GetMotionData(const std::string& name) const
+{
+  if(!name.empty())
+  {
+    for(const auto& animationData : mAnimations)
+    {
+      if(animationData.name == name)
+      {
+        return animationData.motionData ? animationData.motionData.Clone() : Scene3D::MotionData();
+      }
+    }
+  }
+  return Scene3D::MotionData();
 }
 
 uint32_t Model::GetCameraCount() const
@@ -607,7 +632,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
           }
           else if(motionIndex.GetModelNodeId().type == Property::Key::Type::INDEX)
           {
-            // TODO : Not implement yet.
+            modelNode = Scene3D::ModelNode::DownCast(mModelRoot.FindChildById(motionIndex.GetModelNodeId().indexKey));
           }
 
           if(modelNode)
@@ -624,7 +649,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                 {
                   animation = Animation::New(motionData.GetDuration());
                 }
-                animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames);
+                animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, motionData.GetTimePeriod(i));
               }
               else
               {
@@ -636,7 +661,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                   {
                     animation = Animation::New(motionData.GetDuration());
                   }
-                  animation.AnimateBetween(property, keyFrames);
+                  animation.AnimateBetween(property, keyFrames, motionData.GetTimePeriod(i));
                 }
               }
             }
@@ -667,7 +692,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                   {
                     animation = Animation::New(motionData.GetDuration());
                   }
-                  animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames);
+                  animation.AnimateBetween(Dali::Property(modelNode, animatedPropertyIndex), keyFrames, motionData.GetTimePeriod(i));
                 }
                 else
                 {
@@ -680,7 +705,7 @@ Dali::Animation Model::GenerateMotionDataAnimation(Scene3D::MotionData motionDat
                     {
                       animation = Animation::New(motionData.GetDuration());
                     }
-                    animation.AnimateBetween(property, keyFrames);
+                    animation.AnimateBetween(property, keyFrames, motionData.GetTimePeriod(i));
                   }
                 }
               }
@@ -716,7 +741,7 @@ void Model::SetMotionData(Scene3D::MotionData motionData)
           }
           else if(motionIndex.GetModelNodeId().type == Property::Key::Type::INDEX)
           {
-            // TODO : Not implement yet.
+            modelNode = Scene3D::ModelNode::DownCast(mModelRoot.FindChildById(motionIndex.GetModelNodeId().indexKey));
           }
 
           if(modelNode)
@@ -1255,7 +1280,7 @@ void Model::CreateAnimations(Dali::Scene3D::Loader::SceneDefinition& scene)
   mAnimations.clear();
   if(!mModelLoadTask->GetAnimations().Empty())
   {
-    auto getActor = [&](const Scene3D::Loader::AnimatedProperty& property)
+    auto GetActor = [&](const Scene3D::Loader::AnimatedProperty& property)
     {
       if(property.mNodeIndex == Scene3D::Loader::INVALID_INDEX)
       {
@@ -1271,8 +1296,9 @@ void Model::CreateAnimations(Dali::Scene3D::Loader::SceneDefinition& scene)
 
     for(auto&& animation : mModelLoadTask->GetAnimations())
     {
-      Dali::Animation anim = animation.ReAnimate(getActor);
-      mAnimations.push_back({ToStdString(animation.GetName()), anim});
+      Scene3D::MotionData motionData = Scene3D::MotionData::New(animation.GetDuration());
+      Dali::Animation     anim       = animation.ReAnimate(GetActor, motionData);
+      mAnimations.push_back({ToStdString(animation.GetName()), anim, motionData});
     }
   }
 }

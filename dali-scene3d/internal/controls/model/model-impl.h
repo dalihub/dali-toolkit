@@ -56,7 +56,12 @@ namespace Internal
 class Model : public Dali::Toolkit::ControlImpl, public LightObserver, public Dali::Scene3D::Collidable
 {
 public:
-  using AnimationData          = std::pair<std::string, Dali::Animation>;
+  struct AnimationData
+  {
+    std::string         name;
+    Dali::Animation     animation;
+    Scene3D::MotionData motionData;
+  };
   using CameraData             = Loader::CameraParameters;
   using BlendShapeModelNodeMap = std::map<std::string, std::vector<Scene3D::ModelNode>>;
 
@@ -134,6 +139,16 @@ public:
    * @copydoc Model::GetAnimation()
    */
   Dali::Animation GetAnimation(const std::string& name) const;
+
+  /**
+   * @copydoc Model::GetMotionData()
+   */
+  Scene3D::MotionData GetMotionData(uint32_t index) const;
+
+  /**
+   * @copydoc Model::GetMotionData()
+   */
+  Scene3D::MotionData GetMotionData(const std::string& name) const;
 
   /**
    * @copydoc Model::GetCameraCount()

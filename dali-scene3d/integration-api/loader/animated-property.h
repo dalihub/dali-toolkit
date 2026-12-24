@@ -28,6 +28,11 @@
 #include <dali-scene3d/integration-api/loader/index.h>
 #include <dali-scene3d/public-api/api.h>
 
+namespace DALI_NAMESPACE::Scene3D
+{
+class MotionData;
+}
+
 namespace DALI_NAMESPACE::Scene3D::Loader
 {
 /**
@@ -77,6 +82,13 @@ public: // METHODS
    * @SINCE_2_0.7
    */
   void Animate(Animation& anim, GetActor getActor) const;
+
+  /**
+   * @brief Registers the animation and extracts a motion for the same property.
+   *
+   * The motion is cleared if the target is not a ModelNode.
+   */
+  void Animate(Animation& anim, Scene3D::MotionData& motionData, GetActor getActor) const;
 
 public: // DATA
   struct Value

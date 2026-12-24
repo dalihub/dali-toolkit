@@ -18,9 +18,24 @@
 // CLASS HEADER
 #include <dali-scene3d/integration-api/loader/animated-property.h>
 
+// EXTERNAL INCLUDES
+#include <dali/devel-api/animation/key-frames-devel.h>
+
+// INTERNAL INCLUDES
+#include <dali-scene3d/public-api/model-components/model-node.h>
+#include <dali-scene3d/public-api/model-motion/motion-data.h>
+#include <dali-scene3d/public-api/model-motion/motion-index/motion-property-index.h>
+#include <dali-scene3d/public-api/model-motion/motion-value.h>
+
 namespace DALI_NAMESPACE::Scene3D::Loader
 {
 void AnimatedProperty::Animate(Animation& anim, GetActor getActor) const
+{
+  Scene3D::MotionData emptyMotionData;
+  Animate(anim, emptyMotionData, getActor);
+}
+
+void AnimatedProperty::Animate(Animation& anim, Scene3D::MotionData& motionData, GetActor getActor) const
 {
   if(Actor actor = getActor(*this))
   {
@@ -30,6 +45,20 @@ void AnimatedProperty::Animate(Animation& anim, GetActor getActor) const
       if(mKeyFrames)
       {
         anim.AnimateBetween(prop, mKeyFrames, mAlphaFunction, mTimePeriod);
+        if(motionData)
+        {
+          auto modelNode = Scene3D::ModelNode::DownCast(actor);
+          if(modelNode)
+          {
+            const auto actorId     = actor.GetProperty<int32_t>(Actor::Property::ID);
+            auto       motionIndex = Scene3D::MotionPropertyIndex::New(actorId, mPropertyName);
+            motionData.Add(motionIndex, Scene3D::MotionValue::New(DevelKeyFrames::Clone(mKeyFrames)), mTimePeriod);
+          }
+          else
+          {
+            motionData.Reset();
+          }
+        }
       }
       else if(mValue)
       {

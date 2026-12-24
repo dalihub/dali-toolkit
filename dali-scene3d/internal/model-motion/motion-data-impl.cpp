@@ -20,6 +20,7 @@
 
 // EXTERNAL INCLUDES
 #include <dali/devel-api/adaptor-framework/async-task-manager.h>
+#include <dali/devel-api/animation/key-frames-devel.h>
 #include <dali/devel-api/object/type-registry-helper.h>
 #include <dali/devel-api/object/type-registry.h>
 #include <dali/integration-api/adaptor-framework/adaptor.h>
@@ -52,6 +53,55 @@ BaseHandle Create()
 DALI_TYPE_REGISTRATION_BEGIN(Scene3D::MotionData, Dali::BaseHandle, Create);
 DALI_TYPE_REGISTRATION_END()
 
+Scene3D::MotionIndex CloneMotionIndex(const Scene3D::MotionIndex& index)
+{
+  if(!index)
+  {
+    return Scene3D::MotionIndex();
+  }
+
+  if(auto propertyIndex = Scene3D::MotionPropertyIndex::DownCast(index))
+  {
+    return Scene3D::MotionPropertyIndex::New(propertyIndex.GetModelNodeId(), propertyIndex.GetPropertyId());
+  }
+  if(auto transformIndex = Scene3D::MotionTransformIndex::DownCast(index))
+  {
+    return Scene3D::MotionTransformIndex::New(transformIndex.GetModelNodeId(), transformIndex.GetTransformType());
+  }
+  if(auto blendShapeIndex = Scene3D::BlendShapeIndex::DownCast(index))
+  {
+    return Scene3D::BlendShapeIndex::New(blendShapeIndex.GetModelNodeId(), blendShapeIndex.GetBlendShapeId());
+  }
+
+  return Scene3D::MotionIndex();
+}
+
+Scene3D::MotionValue CloneMotionValue(const Scene3D::MotionValue& value)
+{
+  if(!value)
+  {
+    return Scene3D::MotionValue();
+  }
+
+  switch(value.GetValueType())
+  {
+    case Scene3D::MotionValue::ValueType::INVALID:
+    {
+      return Scene3D::MotionValue::New();
+    }
+    case Scene3D::MotionValue::ValueType::PROPERTY_VALUE:
+    {
+      return Scene3D::MotionValue::New(value.GetPropertyValue());
+    }
+    case Scene3D::MotionValue::ValueType::KEY_FRAMES:
+    {
+      return Scene3D::MotionValue::New(DevelKeyFrames::Clone(value.GetKeyFrames()));
+    }
+  }
+
+  return Scene3D::MotionValue();
+}
+
 } // unnamed namespace
 
 MotionDataPtr MotionData::New()
@@ -79,6 +129,29 @@ void MotionData::Initialize()
 {
 }
 
+Scene3D::MotionData MotionData::Clone() const
+{
+  Scene3D::MotionData clone = Scene3D::MotionData::New(mDurationSeconds);
+  for(const auto& motion : mMotions)
+  {
+    Scene3D::MotionIndex index = CloneMotionIndex(motion.index);
+    Scene3D::MotionValue value = CloneMotionValue(motion.value);
+    if((motion.index && !index) || (motion.value && !value))
+    {
+      return Scene3D::MotionData();
+    }
+    if(motion.timePeriod)
+    {
+      clone.Add(index, value, *motion.timePeriod);
+    }
+    else
+    {
+      clone.Add(index, value);
+    }
+  }
+  return clone;
+}
+
 uint32_t MotionData::GetMotionCount() const
 {
   return static_cast<uint32_t>(mMotions.size());
@@ -88,7 +161,7 @@ Scene3D::MotionIndex MotionData::GetIndex(uint32_t index) const
 {
   if(index < mMotions.size())
   {
-    return mMotions[index].first;
+    return mMotions[index].index;
   }
   return Scene3D::MotionIndex();
 }
@@ -97,14 +170,25 @@ Scene3D::MotionValue MotionData::GetValue(uint32_t index) const
 {
   if(index < mMotions.size())
   {
-    return mMotions[index].second;
+    return mMotions[index].value;
   }
   return Scene3D::MotionValue();
 }
 
 void MotionData::Add(Scene3D::MotionIndex index, Scene3D::MotionValue value)
 {
-  mMotions.emplace_back(index, value);
+  mMotions.push_back({index, value, std::nullopt});
+}
+
+void MotionData::Add(Scene3D::MotionIndex index, Scene3D::MotionValue value, TimePeriod timePeriod)
+{
+  mMotions.push_back({index, value, timePeriod});
+}
+
+TimePeriod MotionData::GetTimePeriod(uint32_t index) const
+{
+  DALI_ASSERT_ALWAYS(index < mMotions.size());
+  return mMotions[index].timePeriod.value_or(TimePeriod(mDurationSeconds));
 }
 
 void MotionData::Clear()

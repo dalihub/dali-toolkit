@@ -128,6 +128,16 @@ Dali::Animation Model::GetAnimation(const Dali::String& name) const
   return GetImpl(*this).GetAnimation(ToStdString(name));
 }
 
+MotionData Model::GetMotionData(uint32_t index) const
+{
+  return GetImpl(*this).GetMotionData(index);
+}
+
+MotionData Model::GetMotionData(const Dali::String& name) const
+{
+  return GetImpl(*this).GetMotionData(ToStdString(name));
+}
+
 uint32_t Model::GetCameraCount() const
 {
   return GetImpl(*this).GetCameraCount();

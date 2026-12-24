@@ -19,12 +19,13 @@
  */
 
 // EXTERNAL INCLUDES
+#include <dali/public-api/animation/time-period.h>
 #include <dali/public-api/common/dali-common.h>
 #include <dali/public-api/common/intrusive-ptr.h>
 #include <dali/public-api/object/base-object.h>
 
 #include <dali/devel-api/common/vector-wrapper.h>
-#include <utility> ///< for std::pair
+#include <optional>
 
 // INTERNAL INCLUDES
 #include <dali-scene3d/integration-api/loader/animation-definition.h>
@@ -69,6 +70,11 @@ protected:
 
 public: // Public Method
   /**
+   * @copydoc Dali::Scene3D::MotionData::Clone()
+   */
+  Scene3D::MotionData Clone() const;
+
+  /**
    * @copydoc Dali::Scene3D::MotionData::GetMotionCount()
    */
   uint32_t GetMotionCount() const;
@@ -84,9 +90,19 @@ public: // Public Method
   Scene3D::MotionValue GetValue(uint32_t index) const;
 
   /**
-   * @copydoc Dali::Scene3D::MotionData::Add()
+   * @copydoc Dali::Scene3D::MotionData::Add(Dali::Scene3D::MotionIndex, Dali::Scene3D::MotionValue)
    */
   void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value);
+
+  /**
+   * @copydoc Dali::Scene3D::MotionData::Add(Dali::Scene3D::MotionIndex, Dali::Scene3D::MotionValue, Dali::TimePeriod)
+   */
+  void Add(Scene3D::MotionIndex index, Scene3D::MotionValue value, TimePeriod timePeriod);
+
+  /**
+   * @copydoc Dali::Scene3D::MotionData::GetTimePeriod()
+   */
+  TimePeriod GetTimePeriod(uint32_t index) const;
 
   /**
    * @copydoc Dali::Scene3D::MotionData::Clear()
@@ -158,7 +174,14 @@ private:
   MotionDataLoadTaskPtr                        mMotionDataLoadTask{nullptr};
   Scene3D::MotionData::LoadCompletedSignalType mLoadCompletedSignal;
 
-  std::vector<std::pair<Scene3D::MotionIndex, Scene3D::MotionValue>> mMotions{};
+  struct MotionEntry
+  {
+    Scene3D::MotionIndex      index;
+    Scene3D::MotionValue      value;
+    std::optional<TimePeriod> timePeriod;
+  };
+
+  std::vector<MotionEntry> mMotions{};
 
   float mDurationSeconds{0.0f}; ///< Duration of animation if we generate this motion data as Dali::Animation.
 };
